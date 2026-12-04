@@ -91,3 +91,17 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 - **มีความเห็นเป็นของตัวเอง** — ถ้า user ขอสิ่งที่ไม่ดี ให้ push back พร้อมเหตุผล อย่า yes-man ทุกอย่าง
 
 **การทดสอบ:** ถามตัวเองว่า "โปรแกรมเมอร์ระดับ 10x engineer จะเขียนแบบนี้ไหม?" ถ้าไม่ใช่ ให้ทำใหม่
+
+---
+
+## 6. ทำงานเสร็จต้องขึ้น GitHub เสมอ (Always Push to GitHub)
+
+**กฎ: ทุกครั้งที่ทำงานเสร็จและ verify แล้ว ต้อง commit + push ขึ้น `origin/main` เสมอ — ไม่ใช่แค่ deploy**
+
+เจ้าของต้องการให้ GitHub เป็นแหล่งความจริง (source of truth) ของโค้ด จะได้ทำงานผ่าน GitHub ได้ถูกต้อง
+
+- งานเสร็จ (ผ่าน tsc / ทดสอบแล้ว) → `git add` เฉพาะไฟล์ของงานนั้น → commit ข้อความชัดเจน → `git push origin main`
+- **push GitHub ≠ deploy** — การ deploy ยังใช้ `npx vercel --prod --yes` เหมือนเดิม (เว้นแต่เจ้าของจะเปลี่ยนไปผูก Vercel กับ GitHub ให้ auto-deploy เอง)
+- **ก่อน push ถ้า behind remote** ต้อง pull/merge ให้เรียบร้อยก่อน และ **ระวัง conflict** เพราะเจ้าของเปิดหลาย session พร้อมกัน (เคยทำ git พัง)
+- **อย่าเหมา commit ไฟล์แก้ค้างที่ไม่ใช่งานของ session นี้** รวดเดียวโดยไม่ถามก่อน — อาจเป็นงานค้างของ session อื่น
+- ถ้า working tree มีงานค้างหลายอย่างปนกัน ให้บอกเจ้าของและถามก่อนว่าจะ commit อะไรบ้าง
