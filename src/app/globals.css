@@ -37,7 +37,9 @@ body {
   min-height: 100vh;
   background: #f8fafc;
   position: relative;
-  box-shadow: 0 0 40px rgba(0,0,0,.15);
+  /* เดิมเป็น box-shadow เบลอ 40px คลุมกรอบแอปทั้งหน้า (สูงหลายพัน px) — iOS Safari ต้องวาดเงาเบลอใหม่ทุกเฟรมตอนเลื่อน
+     ทำให้จอขาวเป็นแถบ/หน่วงบน iPhone แม้หน้าจะเบา เปลี่ยนเป็นเส้นขอบบาง (ไม่มีเบลอ = ไม่ต้องวาดใหม่ตอนเลื่อน) */
+  box-shadow: 0 0 0 1px rgba(0,0,0,.06);
 }
 
 /* ── Common Components ── */

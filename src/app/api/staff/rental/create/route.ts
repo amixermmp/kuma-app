@@ -41,7 +41,7 @@ export async function POST(request: NextRequest) {
   // หลักฐานที่พักไม่บังคับอีกต่อไป — ถ้าลูกค้าไม่มีจะเก็บมัดจำ 500 แทน แต่ถ้าแนบมาต้องมีรูปจริง
   const REQUIRED_PHOTO_LABELS: Record<string, string> = {
     id_card: 'รูปบัตรประชาชน/พาสปอร์ต', selfie: 'รูปคู่บัตรประชาชน',
-    with_bike: 'รูปคู่รถ', damage: 'รูปตำหนิรถก่อนเช่า', payment: 'หลักฐานการชำระเงิน',
+    with_bike: 'รูปคู่รถ', payment: 'หลักฐานการชำระเงิน',
   }
   const missingPhotos = Object.keys(REQUIRED_PHOTO_LABELS).filter(k => !photos?.[k])
   if (missingPhotos.length > 0) {

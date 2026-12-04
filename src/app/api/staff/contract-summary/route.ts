@@ -3,6 +3,7 @@ import { cookies } from 'next/headers'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getStaffBranchIds } from '@/lib/staffBranch'
 import { buildContractSummary, bangkokTodayLocal } from '@/lib/contractSummary'
+import { getEngineOilDue } from '@/lib/engineOilReminder'
 import { utcToBangkokLocal } from '@/lib/time'
 
 // ข้อความสรุปการเช่าให้พนักงานก๊อปส่งลูกค้า — สร้างจาก "สัญญาที่บันทึกลงระบบแล้ว" (ไม่ใช่ค่าในฟอร์ม) เพื่อให้ตรงกับที่บันทึกจริงเสมอ
@@ -23,12 +24,12 @@ export async function GET(request: NextRequest) {
   let contract: any
   if (type === 'daily') {
     const { data } = await supabase.from('rentals')
-      .select('branch_id, start_datetime, expected_end_datetime, send_fuel_full, return_type, return_address, return_fee, bikes(brand, model, license_plate)')
+      .select('branch_id, start_datetime, expected_end_datetime, total_days, send_fuel_full, return_type, return_address, return_fee, bikes(id, brand, model, license_plate, odometer)')
       .eq('id', id).maybeSingle()
     contract = data
   } else {
     const { data } = await supabase.from('monthly_rentals')
-      .select('branch_id, start_date, pickup_time, payment_day, bikes(brand, model, license_plate)')
+      .select('branch_id, start_date, pickup_time, payment_day, bikes(id, brand, model, license_plate, odometer)')
       .eq('id', id).maybeSingle()
     contract = data
   }
@@ -38,6 +39,9 @@ export async function GET(request: NextRequest) {
   const { data: settings } = await supabase.from('branch_settings')
     .select('contact_phone, receipt_phone, document_theme').eq('branch_id', contract.branch_id).maybeSingle()
   const bike = Array.isArray(contract.bikes) ? contract.bikes[0] : contract.bikes
+
+  // เลขไมล์ครบรอบน้ำมันเครื่อง (สำหรับบรรทัดเตือนเช่ายาว)
+  const oil = bike?.id ? await getEngineOilDue(supabase, bike.id) : { dueKm: null, intervalKm: null }
 
   const text = buildContractSummary({
     theme: settings?.document_theme === 'zame' ? 'zame' : 'kuma',
@@ -54,6 +58,10 @@ export async function GET(request: NextRequest) {
     returnFee: type === 'daily' ? Number(contract.return_fee ?? 0) : null,
     emergencyPhone: settings?.contact_phone || settings?.receipt_phone || null,
     todayLocal: bangkokTodayLocal(),
+    rentalDays: type === 'daily' ? (contract.total_days ?? null) : null,
+    odometerNow: bike?.odometer ?? null,
+    engineDueKm: oil.dueKm,
+    engineIntervalKm: oil.intervalKm,
   })
 
   return NextResponse.json({ text })

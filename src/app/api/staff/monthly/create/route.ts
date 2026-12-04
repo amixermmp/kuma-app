@@ -28,6 +28,7 @@ export async function POST(request: NextRequest) {
     photos,
     signature,
     overrideBookingConflict,
+    excludeBookingId,
     slipCustomerName, slipNameMismatchConfirmed,
   } = body
 
@@ -52,7 +53,7 @@ export async function POST(request: NextRequest) {
   // หลักฐานที่พักไม่บังคับอีกต่อไป — ถ้าลูกค้าไม่มีจะเก็บมัดจำแทน แต่ถ้าแนบมาต้องมีรูปจริง
   const REQUIRED_PHOTO_LABELS: Record<string, string> = {
     id_card: 'รูปบัตรประชาชน/พาสปอร์ต', selfie: 'รูปคู่บัตรประชาชน',
-    with_bike: 'รูปคู่รถ', damage: 'รูปตำหนิรถก่อนเช่า', payment: 'หลักฐานการชำระเงิน',
+    with_bike: 'รูปคู่รถ', payment: 'หลักฐานการชำระเงิน',
   }
   const missingPhotos = Object.keys(REQUIRED_PHOTO_LABELS).filter(k => !photos?.[k])
   if (missingPhotos.length > 0) {
@@ -72,13 +73,16 @@ export async function POST(request: NextRequest) {
 
   // กันทำสัญญารายเดือนทับคิวจองของลูกค้าคนอื่นแบบไม่รู้ตัว — สัญญารายเดือนไม่มีวันสิ้นสุดตายตัว
   // จึงถือว่าชนกับคิวจองในอนาคตของรถคันนี้ทั้งหมด ไม่ว่าจะไกลแค่ไหน
-  const { data: conflictBookings } = await supabase
+  // ข้ามคิวจองที่กำลังเติมเต็มด้วยสัญญานี้เอง — ไม่งั้นระบบนับคิวของลูกค้าคนเดียวกันเป็นคิวชน บังคับกด Fast lane หลอกๆ
+  let conflictQuery = supabase
     .from('bookings')
     .select('id, booking_ref, customer_name, start_datetime')
     .eq('bike_id', bikeId)
     .eq('status', 'confirmed')
     .gt('end_datetime', new Date().toISOString())
     .order('start_datetime', { ascending: true })
+  if (excludeBookingId) conflictQuery = conflictQuery.neq('id', excludeBookingId)
+  const { data: conflictBookings } = await conflictQuery
   let conflict = (conflictBookings ?? [])[0]
   if (conflict && !overrideBookingConflict) {
     return NextResponse.json({
@@ -186,6 +190,12 @@ export async function POST(request: NextRequest) {
 
   if (rErr || !rental) {
     return NextResponse.json({ error: rErr?.message ?? 'บันทึกสัญญาไม่สำเร็จ' }, { status: 500 })
+  }
+
+  // ปิดคิวจองที่เติมเต็มด้วยสัญญารายเดือนนี้ (ถ้ามาจากการจอง) — ไม่งั้น booking ค้าง confirmed โผล่ในหน้าส่งรถตลอด
+  // คิวอื่นที่ชน (ถ้ามี — ผ่าน Fast lane มาแล้ว) ไม่ยกเลิก ปล่อยให้คิวมีปัญหาจับต่อ เหมือนฝั่งรายวัน
+  if (excludeBookingId) {
+    await supabase.from('bookings').update({ status: 'completed' }).eq('id', excludeBookingId)
   }
 
   // คัดลอกรูปคู่รถเข้าคิวโปรโมท (best-effort ไม่ block การส่งรถ)

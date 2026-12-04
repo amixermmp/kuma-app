@@ -1,7 +1,7 @@
 'use client'
 
-import { useState, useRef } from 'react'
-import { compressImage } from '@/lib/compressImage'
+import { useState, useRef, useEffect } from 'react'
+import { compressImage, makeThumbnail } from '@/lib/compressImage'
 
 type Props = {
   icon: string
@@ -19,12 +19,32 @@ export default function PhotoUpload({ icon, hint, folder, onUpload, onRemove, up
   const [preview, setPreview] = useState<string | null>(null)
   const [uploadedPath, setUploadedPath] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const previewUrlRef = useRef<string | null>(null)
+  // คืนหน่วยความจำ object URL ของพรีวิวตอน component ถูกถอด — กันรูปค้างในหน่วยความจำ iPhone
+  useEffect(() => () => { if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current) }, [])
+
+  // iOS Safari: file input ตัวเดิมที่เปิด picker แล้วกดยกเลิก มักเปิดซ้ำไม่ได้ (ต้องรอนาน) — remount input ใหม่
+  // หลังปิด picker ทุกครั้ง (เลือกไฟล์ = onChange, กดยกเลิก = event 'cancel') ให้การแตะครั้งถัดไปได้ input สดเสมอ
+  const [inputKey, setInputKey] = useState(0)
+  useEffect(() => {
+    const el = inputRef.current
+    if (!el) return
+    const onCancel = () => setInputKey(k => k + 1)
+    el.addEventListener('cancel', onCancel)
+    return () => el.removeEventListener('cancel', onCancel)
+  }, [inputKey, status])
 
   const handleFile = async (file: File) => {
     setStatus('uploading')
     try {
       const compressed = quality === 'normal' ? await compressImage(file, 130, 1280) : await compressImage(file, 200)
-      const localPreview = URL.createObjectURL(compressed)
+      // พรีวิวใช้รูปย่อ ~480px (เบากว่ารูปเต็ม ~90%) — <img> รูปเต็มหลายใบค้างในแรมต่อแท็บของ Safari จนแท็บรีเฟรช/จอขาว
+      // (รูปที่อัปโหลด/เก็บยังเป็น compressed ตัวเต็ม ชัดเท่าเดิม)
+      let thumb: Blob = compressed
+      try { thumb = await makeThumbnail(compressed, 480) } catch { /* fallback รูปเต็ม */ }
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current)
+      const localPreview = URL.createObjectURL(thumb)
+      previewUrlRef.current = localPreview
       setPreview(localPreview)
 
       const fd = new FormData()
@@ -63,9 +83,10 @@ export default function PhotoUpload({ icon, hint, folder, onUpload, onRemove, up
     return (
       <div style={{ position: 'relative', borderRadius: '10px', overflow: 'hidden' }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={preview} alt="uploaded" style={{ width: '100%', maxHeight: '200px', objectFit: 'cover', display: 'block' }} />
+        <img src={preview} alt="uploaded" decoding="async" style={{ width: '100%', maxHeight: '200px', objectFit: 'cover', display: 'block' }} />
         <button
           onClick={() => {
+            if (previewUrlRef.current) { URL.revokeObjectURL(previewUrlRef.current); previewUrlRef.current = null }
             setStatus('idle')
             setPreview(null)
             if (inputRef.current) inputRef.current.value = ''
@@ -99,6 +120,7 @@ export default function PhotoUpload({ icon, hint, folder, onUpload, onRemove, up
   return (
     <label className="upload-box" style={{ cursor: 'pointer', display: 'block' }}>
       <input
+        key={inputKey}
         ref={inputRef}
         type="file"
         accept="image/*"
@@ -106,6 +128,7 @@ export default function PhotoUpload({ icon, hint, folder, onUpload, onRemove, up
         onChange={e => {
           const file = e.target.files?.[0]
           if (file) handleFile(file)
+          setInputKey(k => k + 1) // remount input ใหม่หลังเลือกไฟล์ — เปิดซ้ำได้ + เลือกไฟล์เดิมซ้ำได้
         }}
       />
       <div className="icon">{icon}</div>

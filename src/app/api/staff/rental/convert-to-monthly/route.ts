@@ -123,6 +123,11 @@ export async function POST(request: NextRequest) {
   const { error: closeErr } = await supabase.from('rentals').update({ status: 'converted' }).eq('id', rentalId)
   if (closeErr) console.error('[convert-to-monthly] close old rental failed:', rentalId, JSON.stringify(closeErr))
 
+  // เซ็ตรถเป็น 'rented' ให้ตรงกับการสร้างสัญญารายเดือนใหม่ปกติ (monthly/create) — ถ้าสัญญารายวันเดิมติ๊ก "ล็อครถ"
+  // ไว้ (status=locked) ต้องรีเซ็ต ไม่งั้นรถค้าง locked ทั้งที่เป็นรายเดือนแล้ว (ไปโผล่ในยอดล็อค + ข้อมูลไม่สม่ำเสมอ)
+  const { error: bikeStatusErr } = await supabase.from('bikes').update({ status: 'rented' }).eq('id', bikeId)
+  if (bikeStatusErr) console.error('[convert-to-monthly] bike status reset failed:', bikeId, JSON.stringify(bikeStatusErr))
+
   // บันทึกงวดแรกของรายเดือน (ลูกค้าโอนมาแล้วตอนขอแปลง)
   const start = new Date(todayStr)
   const offset = paymentDay < start.getDate() ? 1 : 0

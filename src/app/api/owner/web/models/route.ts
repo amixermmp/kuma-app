@@ -22,6 +22,12 @@ export async function POST(request: Request) {
     if (!Number.isInteger(body.sort_order)) return NextResponse.json({ error: 'ลำดับต้องเป็นตัวเลข' }, { status: 400 })
     patch.sort_order = body.sort_order
   }
+  if (body.web_year !== undefined) {
+    patch.web_year = typeof body.web_year === 'string' && body.web_year.trim() ? body.web_year.trim() : null
+  }
+  if (body.web_cc !== undefined) {
+    patch.web_cc = typeof body.web_cc === 'string' && body.web_cc.trim() ? body.web_cc.trim() : null
+  }
   if (Object.keys(patch).length === 0) return NextResponse.json({ error: 'ไม่มีอะไรให้บันทึก' }, { status: 400 })
 
   const admin = createAdminClient()

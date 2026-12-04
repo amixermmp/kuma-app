@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Section, SettingsHeader, Toggle } from '../_shared'
-import { compressImage } from '@/lib/compressImage'
+import { compressImagePng } from '@/lib/compressImage'
 
 export type ZoneRow = {
   id: string | null
@@ -14,7 +14,7 @@ export type ZoneRow = {
 export type ModelRow = {
   brand: string; model: string; bikeCount: number
   dailyRate: number | null; monthlyRate: number | null
-  visible: boolean; photoUrl: string | null; fallbackPhoto: string | null; sortOrder: number
+  visible: boolean; photoUrl: string | null; fallbackPhoto: string | null; sortOrder: number; webYear: string; webCc: string
 }
 
 const inputStyle: React.CSSProperties = {
@@ -107,9 +107,11 @@ function ModelCard({ branchId, initial }: { branchId: string; initial: ModelRow 
   const upload = async (file: File) => {
     setUploading(true)
     try {
-      const blob = await compressImage(file, 300, 1200)
+      // รูปรุ่นบนเว็บเก็บเป็น PNG เสมอ เพื่อคงพื้นโปร่งใส (JPEG ไม่มี alpha พื้นใสจะกลายเป็นดำ) —
+      // รองรับทุกต้นฉบับ (png/webp/jpg) โดยถอดรหัสแล้ว export PNG คงค่า alpha ไว้
+      const blob = await compressImagePng(file, 1200)
       const fd = new FormData()
-      fd.append('file', new File([blob], 'model.jpg', { type: 'image/jpeg' }))
+      fd.append('file', new File([blob], 'model.png', { type: 'image/png' }))
       fd.append('folder', 'web-models')
       const res = await fetch('/api/owner/upload', { method: 'POST', body: fd })
       const data = await res.json()
@@ -142,6 +144,22 @@ function ModelCard({ branchId, initial }: { branchId: string; initial: ModelRow 
         </div>
         {!m.photoUrl && m.fallbackPhoto && <div style={{ fontSize: '10px', color: '#9ca3af', marginTop: '2px' }}>ใช้รูปจากรถในระบบ — อัพโหลดรูปประจำรุ่นเพื่อใช้แทน</div>}
         {!photo && <div style={{ fontSize: '10px', color: '#d97706', marginTop: '2px' }}>ยังไม่มีรูป — เว็บจะแสดงช่องว่าง</div>}
+        <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginTop: '8px' }}>
+          <label style={{ fontSize: '11px', color: '#6b7280', display: 'flex', alignItems: 'center', gap: '6px' }}>
+            ซีซี (cc)
+            <input style={{ ...inputStyle, width: '95px', padding: '4px 8px' }} placeholder="เช่น 125cc"
+              value={m.webCc}
+              onChange={e => setM(p => ({ ...p, webCc: e.target.value }))}
+              onBlur={() => patch({ web_cc: m.webCc })} />
+          </label>
+          <label style={{ fontSize: '11px', color: '#6b7280', display: 'flex', alignItems: 'center', gap: '6px' }}>
+            ปีรถ (ช่วงได้ เช่น 2017-2020)
+            <input style={{ ...inputStyle, width: '130px', padding: '4px 8px' }} placeholder="2017-2020"
+              value={m.webYear}
+              onChange={e => setM(p => ({ ...p, webYear: e.target.value }))}
+              onBlur={() => patch({ web_year: m.webYear })} />
+          </label>
+        </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '8px' }}>
           <Toggle on={m.visible} onClick={async () => { const next = !m.visible; setM(p => ({ ...p, visible: next })); if (!(await patch({ visible: next }))) setM(p => ({ ...p, visible: !next })) }} />
           <span style={{ fontSize: '11px', color: '#374151' }}>{m.visible ? 'โชว์บนเว็บ' : 'ซ่อน'}</span>
@@ -159,8 +177,58 @@ function ModelCard({ branchId, initial }: { branchId: string; initial: ModelRow 
   )
 }
 
-export default function WebSettingsClient({ branches, branchId, lineId, zones, models }: {
-  branches: { id: string; name: string }[]; branchId: string; lineId: string | null; zones: ZoneRow[]; models: ModelRow[]
+const TH_MONTHS = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม']
+
+function MonthlyClosedCard({ branchId, initialClosed, initialMonth }: { branchId: string; initialClosed: boolean; initialMonth: number | null }) {
+  const [closed, setClosed] = useState(initialClosed)
+  const [month, setMonth] = useState<number | null>(initialMonth)
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+  const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(''), 4000) }
+
+  const save = async (next: { closed: boolean; month: number | null }) => {
+    setBusy(true)
+    const r = await post('/api/owner/web/branch-settings', {
+      branch_id: branchId,
+      web_monthly_closed: next.closed,
+      web_monthly_back_month: next.month,
+    })
+    setBusy(false)
+    if (r.ok) flash('✅ บันทึกแล้ว'); else flash('❌ ' + r.error)
+  }
+
+  return (
+    <div style={{ padding: '10px 16px 16px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <Toggle on={closed} onClick={() => { const next = !closed; setClosed(next); save({ closed: next, month }) }} />
+        <span style={{ fontSize: '13px', color: '#374151', flex: 1 }}>
+          {closed ? 'ปิดรับรายเดือนอยู่ (เว็บขึ้น "เต็มชั่วคราว")' : 'เปิดรับรายเดือนปกติ'}
+        </span>
+        {msg && <span style={{ fontSize: '12px', color: msg.startsWith('✅') ? '#16a34a' : '#dc2626' }}>{msg}</span>}
+      </div>
+      {closed && (
+        <label style={{ display: 'block', fontSize: '12px', color: '#6b7280', marginTop: '12px' }}>
+          กลับมาเปิดเดือน
+          <select
+            value={month ?? ''}
+            disabled={busy}
+            onChange={e => { const v = e.target.value ? parseInt(e.target.value, 10) : null; setMonth(v); save({ closed, month: v }) }}
+            style={{ ...inputStyle, marginTop: '4px' }}
+          >
+            <option value="">— ยังไม่ระบุ (เว็บขึ้น &quot;เร็วๆ นี้&quot;) —</option>
+            {TH_MONTHS.map((name, i) => <option key={i} value={i + 1}>{name}</option>)}
+          </select>
+          <span style={{ display: 'block', fontSize: '11px', color: '#9ca3af', marginTop: '4px', lineHeight: 1.6 }}>
+            เว็บจะขึ้นข้อความแจ้งลูกค้าครบ 4 ภาษา (ไทย/อังกฤษ/ญี่ปุ่น/จีน) และแปลงเดือนให้อัตโนมัติ — ราคารายเดือนยังโชว์ไว้ให้ลูกค้าดูได้
+          </span>
+        </label>
+      )}
+    </div>
+  )
+}
+
+export default function WebSettingsClient({ branches, branchId, lineId, monthlyClosed, monthlyBackMonth, zones, models }: {
+  branches: { id: string; name: string }[]; branchId: string; lineId: string | null; monthlyClosed: boolean; monthlyBackMonth: number | null; zones: ZoneRow[]; models: ModelRow[]
 }) {
   const router = useRouter()
   const [rows, setRows] = useState<{ key: number; zone: ZoneRow }[]>(zones.map((zone, i) => ({ key: i, zone })))
@@ -184,6 +252,10 @@ export default function WebSettingsClient({ branches, branchId, lineId, zones, m
             ปุ่มจองบนเว็บจะเด้งไปไลน์ {lineId ? <b>{lineId}</b> : <b style={{ color: '#dc2626' }}>(สาขานี้ยังไม่ได้ตั้ง LINE ID ใน ตั้งค่า &gt; ร้านค้า)</b>}
           </div>
         </div>
+      </Section>
+
+      <Section title="รายเดือน">
+        <MonthlyClosedCard branchId={branchId} initialClosed={monthlyClosed} initialMonth={monthlyBackMonth} />
       </Section>
 
       <Section title="โซนค่าส่ง / รับคืน">

@@ -213,6 +213,8 @@ type Props = {
   studentPromoUniversity?: string | null
   contactPhone?: string | null          // เบอร์ติดต่อของสาขา — ใช้เป็นเบอร์ฉุกเฉินในข้อความสรุปให้ลูกค้า
   documentTheme?: 'kuma' | 'zame'       // ZAME ข้อความสรุปเป็นสองภาษา
+  engineDueKm?: number | null           // เลขไมล์ครบรอบน้ำมันเครื่อง — บรรทัดเตือนในข้อความสรุป (เช่ายาว)
+  engineIntervalKm?: number | null
 }
 
 type PhotoState = {
@@ -280,7 +282,7 @@ function bkkTimePart(iso: string): string {
 }
 
 // ── Component ────────────────────────────────────────────────────────────────
-export default function SendCarForm({ bike, staffId, promotions, prefillBooking, prefillFrom, prefillTo, upcomingBookings, promoPayDays = 5, qrDailyUrl, qrMonthlyUrl, lineQrUrl, lineId, whatsappQrUrl, whatsappNumber, studentPromoUniversity, contactPhone, documentTheme = 'kuma' }: Props) {
+export default function SendCarForm({ bike, staffId, promotions, prefillBooking, prefillFrom, prefillTo, upcomingBookings, promoPayDays = 5, qrDailyUrl, qrMonthlyUrl, lineQrUrl, lineId, whatsappQrUrl, whatsappNumber, studentPromoUniversity, contactPhone, documentTheme = 'kuma', engineDueKm = null, engineIntervalKm = null }: Props) {
   const DRAFT_KEY = `send_draft_${bike.id}`
   const [showWhatsapp, setShowWhatsapp] = useState(false)
 
@@ -388,9 +390,14 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
     returnFee, sendType, sendAddress, sendFee,
   }
 
+  // เขียนร่างแบบ debounce — รอหยุดพิมพ์ 600ms ค่อยเซฟครั้งเดียว ไม่เขียน localStorage (ซึ่ง synchronous + มีลายเซ็น base64
+  // ก้อนใหญ่) ทุกตัวอักษร เดิมเขียนทุกครั้งที่แตะ/พิมพ์ = บล็อก main thread บน iPhone จนปุ่มกดแล้วหน่วง
+  const draftSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => {
     if (prefillBooking) return
-    saveDraft(DRAFT_KEY, latestDraft.current)
+    if (draftSaveTimer.current) clearTimeout(draftSaveTimer.current)
+    draftSaveTimer.current = setTimeout(() => saveDraft(DRAFT_KEY, latestDraft.current), 600)
+    return () => { if (draftSaveTimer.current) clearTimeout(draftSaveTimer.current) }
   }, [DRAFT_KEY, customerName, customerPhone, customerHotel, startDate, endDate, startTime, endTime,
       studentPromo, contractType, mMonthlyRate, odometer, fuelFull, paymentMethod,
       depositAmount, lockBike, signature, photos, prefillBooking, isStudent, hasAccommodationProof, depositMethod,
@@ -666,6 +673,11 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
         paymentDay: isMonthlyContract ? paymentDay : null, fuelFull,
         returnType: isMonthlyContract ? null : returnType, returnAddress, returnFee: returnFeeAmount,
         emergencyPhone: contactPhone, todayLocal: bangkokTodayLocal(),
+        rentalDays: isMonthlyContract || !endDate
+          ? null
+          : Math.round((new Date(endDate + 'T00:00:00').getTime() - new Date(startDate + 'T00:00:00').getTime()) / 86_400_000),
+        odometerNow: Number(odometer) || bike.odometer || null,
+        engineDueKm, engineIntervalKm,
       })
     : null
 
@@ -716,10 +728,10 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
     if (!validDates)           { setError('กรุณาเลือกช่วงวันเช่าให้ถูกต้อง'); return }
     if (paymentMethod === 'cash' && isThaiId) { setError('บัตรประชาชนไทย — จ่ายเงินสดไม่ได้ ต้องโอนเงินเท่านั้น'); return }
 
-    // รูปบังคับ 5 อย่าง — บอกให้ชัดว่าขาดรูปไหน แล้วเลื่อนจอไปที่ช่องนั้นเลย กันพนักงานงงว่า "ครบแล้ว" ทั้งที่ฟอร์มยาวจนมองข้ามไปจุดใดจุดหนึ่ง
+    // รูปบังคับ 4 อย่าง — บอกให้ชัดว่าขาดรูปไหน แล้วเลื่อนจอไปที่ช่องนั้นเลย กันพนักงานงงว่า "ครบแล้ว" ทั้งที่ฟอร์มยาวจนมองข้ามไปจุดใดจุดหนึ่ง
     const REQUIRED_PHOTO_LABELS: Record<string, string> = {
       id_card: 'รูปบัตรประชาชน/พาสปอร์ต', selfie: 'รูปคู่บัตรประชาชน',
-      with_bike: 'รูปคู่รถ', damage: 'รูปตำหนิรถก่อนเช่า', payment: 'หลักฐานการชำระเงิน',
+      with_bike: 'รูปคู่รถ', payment: 'หลักฐานการชำระเงิน',
     }
     const missingPhotoKey = Object.keys(REQUIRED_PHOTO_LABELS).find(k => !photos[k as keyof PhotoState])
     if (missingPhotoKey) {
@@ -787,6 +799,7 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
             photos,
             signature: signature ?? null,
             overrideBookingConflict,
+            excludeBookingId: prefillBooking?.id ?? null,
             slipCustomerName: slipOcrName || null,
             slipNameMismatchConfirmed: slipNameMismatch && slipMismatchOverridden,
           }),
@@ -1764,11 +1777,6 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
             <label className="field-label">🛵 รูปคู่รถ *</label>
             <PhotoUpload icon="🛵" hint="ลูกค้ายืนคู่รถก่อนรับ" folder={folder} quality="normal"
               onUpload={setPhoto('with_bike')} onRemove={clearPhoto('with_bike')} />
-          </div>
-          <div className="field-row" id="photo-damage">
-            <label className="field-label">🔍 รูปตำหนิรถก่อนเช่า *</label>
-            <PhotoUpload icon="📷" hint="ถ่ายรูปรอบคันก่อนส่ง" folder={folder} quality="normal"
-              onUpload={setPhoto('damage')} onRemove={clearPhoto('damage')} />
           </div>
           <div className="field-row" style={{ marginBottom: 0 }}>
             <label className="field-label">ระดับน้ำมันตอนส่ง</label>

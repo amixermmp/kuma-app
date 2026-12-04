@@ -16,10 +16,10 @@ export async function GET(request: Request) {
   const admin = createAdminClient()
   const [branchRes, settingsRes, bikesRes, pricingRes, webRes, zones] = await Promise.all([
     admin.from('branches').select('id, name').eq('id', branchId).maybeSingle(),
-    admin.from('branch_settings').select('line_id, receipt_phone').eq('branch_id', branchId).maybeSingle(),
+    admin.from('branch_settings').select('line_id, receipt_phone, web_monthly_closed, web_monthly_back_month').eq('branch_id', branchId).maybeSingle(),
     admin.from('bikes').select('brand, model, photo_url, status').eq('branch_id', branchId),
     admin.from('branch_model_pricing').select('brand, model, daily_rate, monthly_rate, promo_pay_days').eq('branch_id', branchId),
-    admin.from('web_model_settings').select('brand, model, visible, photo_url, sort_order').eq('branch_id', branchId),
+    admin.from('web_model_settings').select('brand, model, visible, photo_url, sort_order, web_year, web_cc').eq('branch_id', branchId),
     loadZones(admin, branchId),
   ])
   if (!branchRes.data) return NextResponse.json({ error: 'invalid_branch' }, { status: 404 })
@@ -50,6 +50,8 @@ export async function GET(request: Request) {
       brand: m.brand,
       model: m.model,
       photo_url: w?.photo_url || m.fallbackPhoto,
+      year: (w as { web_year?: string | null })?.web_year || null,
+      cc: (w as { web_cc?: string | null })?.web_cc || null,
       sort_order: w?.sort_order ?? 0,
       price: startingPrices({ daily, monthly, payDays: p.promo_pay_days ?? 5 }),
     })
@@ -57,7 +59,13 @@ export async function GET(request: Request) {
   items.sort((a, b) => a.sort_order - b.sort_order || a.price.daily - b.price.daily || a.model.localeCompare(b.model))
 
   return NextResponse.json({
-    branch: { id: branchRes.data.id, line_id: settingsRes.data?.line_id ?? null, phone: settingsRes.data?.receipt_phone ?? null },
+    branch: {
+      id: branchRes.data.id,
+      line_id: settingsRes.data?.line_id ?? null,
+      phone: settingsRes.data?.receipt_phone ?? null,
+      monthly_closed: settingsRes.data?.web_monthly_closed === true,
+      monthly_back_month: settingsRes.data?.web_monthly_back_month ?? null,
+    },
     free_delivery_min_days: FREE_DELIVERY_MIN_DAYS,
     zones,
     models: items.map(({ sort_order, ...rest }) => { void sort_order; return rest }),

@@ -27,8 +27,8 @@ export default async function WebSettingsPage({ searchParams }: { searchParams: 
       .eq('branch_id', branch.id).order('sort_order').order('created_at'),
     admin.from('bikes').select('brand, model, photo_url, status').eq('branch_id', branch.id),
     admin.from('branch_model_pricing').select('brand, model, daily_rate, monthly_rate').eq('branch_id', branch.id),
-    admin.from('web_model_settings').select('brand, model, visible, photo_url, sort_order').eq('branch_id', branch.id),
-    admin.from('branch_settings').select('line_id').eq('branch_id', branch.id).maybeSingle(),
+    admin.from('web_model_settings').select('brand, model, visible, photo_url, sort_order, web_year, web_cc').eq('branch_id', branch.id),
+    admin.from('branch_settings').select('line_id, web_monthly_closed, web_monthly_back_month').eq('branch_id', branch.id).maybeSingle(),
   ])
 
   const zones: ZoneRow[] = (zonesRes.data ?? []).map(z => ({
@@ -57,6 +57,8 @@ export default async function WebSettingsPage({ searchParams }: { searchParams: 
       photoUrl: w?.photo_url ?? null,
       fallbackPhoto: b.photo_url ?? null,
       sortOrder: w?.sort_order ?? 0,
+      webYear: (w as { web_year?: string | null })?.web_year ?? '',
+      webCc: (w as { web_cc?: string | null })?.web_cc ?? '',
     })
   }
   const models = Array.from(grouped.values()).sort((a, b) => a.sortOrder - b.sortOrder || `${a.brand} ${a.model}`.localeCompare(`${b.brand} ${b.model}`))
@@ -67,6 +69,8 @@ export default async function WebSettingsPage({ searchParams }: { searchParams: 
         branches={branches}
         branchId={branch.id}
         lineId={settingsRes.data?.line_id ?? null}
+        monthlyClosed={settingsRes.data?.web_monthly_closed === true}
+        monthlyBackMonth={settingsRes.data?.web_monthly_back_month ?? null}
         zones={zones}
         models={models}
       />

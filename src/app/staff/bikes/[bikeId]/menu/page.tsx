@@ -176,6 +176,26 @@ export default async function BikeMenuPage({ params }: { params: { bikeId: strin
         {/* รถล็อคค้างโดยไม่มีสัญญา — ปลดล็อคได้ */}
         {isStuckLocked && <UnlockButton bikeId={bike.id} />}
 
+        {/* ดูรายละเอียดการเช่า — โผล่ตอนรถกำลังถูกเช่า (สัญญา/ใบเสร็จ/ข้อความส่งลูกค้า รวมที่เดียว) */}
+        {((isRented && rentalId) || (isMonthlyRented && monthlyRentalId)) && (
+          <Link
+            href={`/staff/rental/${rentalId ?? monthlyRentalId}`}
+            style={{
+              display: 'flex', alignItems: 'center', gap: '16px',
+              background: '#eff6ff', border: '2px solid #1d4ed8',
+              borderRadius: '14px', padding: '18px 20px', textDecoration: 'none',
+            }}
+          >
+            <span style={{ fontSize: '36px' }}>📄</span>
+            <div>
+              <div style={{ fontWeight: 700, fontSize: '16px', color: '#1d4ed8' }}>ดูรายละเอียดการเช่า</div>
+              <div style={{ fontSize: '12px', color: '#3b82f6', marginTop: '2px' }}>
+                สัญญา · ใบเสร็จ · ข้อความส่งลูกค้า
+              </div>
+            </div>
+          </Link>
+        )}
+
         {/* ส่งรถให้ลูกค้า */}
         <Link
           href={isAvailable ? `/staff/send/${bike.id}` : '#'}

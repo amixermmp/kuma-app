@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { findModelBookingConflict } from '@/lib/bookingConflicts'
 import { getPromoPayDays, resolveSingleBikeRate } from '@/lib/bikeCatalog'
+import { getEngineOilDue } from '@/lib/engineOilReminder'
 import SendCarForm from './SendCarForm'
 
 export const dynamic = 'force-dynamic'
@@ -104,9 +105,14 @@ export default async function SendCarPage({
 
   const promoPayDays = await getPromoPayDays(supabase, bike.brand, bike.model, bike.branch_id)
 
+  // เลขไมล์ครบรอบน้ำมันเครื่อง — สำหรับบรรทัดเตือนในข้อความสรุป (เช่ายาว)
+  const engineOil = await getEngineOilDue(supabase, bike.id)
+
   return (
     <SendCarForm
       bike={resolvedBike}
+      engineDueKm={engineOil.dueKm}
+      engineIntervalKm={engineOil.intervalKm}
       staffId={staffId}
       promotions={promotions ?? []}
       prefillBooking={booking}

@@ -5,7 +5,6 @@ import { writeLog } from '@/lib/log'
 import { recalcNeverDoneRoutines } from '@/lib/routines'
 import { getBranchModelPricing } from '@/lib/bikeCatalog'
 import { syncMonthlyRentalRate } from '@/lib/monthlyRate'
-import { hasOpenContract } from '@/lib/availability'
 
 export async function PUT(request: Request, { params }: { params: Promise<{ bikeId: string }> }) {
   const supabase = await createClient()
@@ -28,8 +27,21 @@ export async function PUT(request: Request, { params }: { params: Promise<{ bike
 
   const admin = createAdminClient()
 
-  // ย้ายสาขารถที่ยังติดซ่อมค้างอยู่ — ย้ายใบซ่อมตามไปสาขาใหม่ด้วย (กันใบซ่อมค้างมองไม่เห็นที่สาขาไหนเลย)
-  // แล้วปลดสถานะ "ซ่อม" ให้เช่าได้ทันที ไม่ต้องรอปิดงานซ่อมก่อน (ตัวใบซ่อมเองยังเปิดค้างไว้ให้ติดตามต่อได้)
+  // กันปลดสถานะ "ซ่อม" ตรงๆ ทั้งที่ใบซ่อมยังเปิดค้าง — ต้องปิดงานผ่าน "ซ่อมเสร็จ" (บันทึกค่าซ่อม/ไมล์) เท่านั้น
+  // (ฟอร์มแก้ข้อมูลรถไม่ได้ส่ง status มา — กันไว้เผื่อยิง API ตรง/มีปุ่มสถานะในอนาคต ไม่ให้ใบซ่อมหลุดค้างแบบ bikes.status ไม่ตรงกับใบซ่อม)
+  if ('status' in update && update.status !== 'repair') {
+    const { data: curBike } = await admin.from('bikes').select('status').eq('id', bikeId).single()
+    if (curBike?.status === 'repair') {
+      const { data: openRepair } = await admin.from('repairs').select('id').eq('bike_id', bikeId).eq('status', 'in_progress').maybeSingle()
+      if (openRepair) {
+        return NextResponse.json({ error: 'รถคันนี้มีใบซ่อมเปิดค้างอยู่ — กด "ซ่อมเสร็จ" เพื่อปิดงานก่อน ถึงจะเปลี่ยนสถานะได้' }, { status: 409 })
+      }
+    }
+  }
+
+  // ย้ายสาขารถที่ยังติดซ่อมค้างอยู่ — ย้ายใบซ่อมที่เปิดค้างตามไปสาขาใหม่ด้วย (กันใบซ่อมค้างมองไม่เห็นที่สาขาไหนเลย)
+  // สถานะ "ซ่อม" คงไว้ตามเดิม — ย้ายสาขา = เปลี่ยนที่อยู่รถ ไม่ใช่ซ่อมเสร็จ ต้องกด "ซ่อมเสร็จ" (บันทึกค่าซ่อม/ไมล์) ถึงจะปล่อยเช่าได้
+  // (เดิมปลดเป็น available อัตโนมัติ ทำให้รถติดซ่อมหลุดไปปล่อยเช่าทั้งที่ใบซ่อมยังเปิดค้าง)
   let movedRepairId: string | null = null
   if ('branch_id' in update) {
     const { data: prevBike } = await admin.from('bikes').select('branch_id, status').eq('id', bikeId).single()
@@ -38,9 +50,6 @@ export async function PUT(request: Request, { params }: { params: Promise<{ bike
       if (openRepair) {
         await admin.from('repairs').update({ branch_id: update.branch_id }).eq('id', openRepair.id)
         movedRepairId = openRepair.id
-        if (!('status' in update) && !(await hasOpenContract(admin, bikeId))) {
-          update.status = 'available'
-        }
       }
     }
   }
@@ -70,7 +79,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ bike
     actorName: user.email ?? 'Owner',
     action: 'bike_updated',
     description: `แก้ไขข้อมูลรถ ${bike?.license_plate ?? bikeId} — ${Object.keys(update).join(', ')}`
-      + (movedRepairId ? ' (ย้ายใบซ่อมค้างไปสาขาใหม่ + ปลดสถานะซ่อมให้เช่าได้)' : ''),
+      + (movedRepairId ? ' (ย้ายใบซ่อมค้างไปสาขาใหม่ด้วย — สถานะซ่อมคงเดิม)' : ''),
     metadata: { bikeId, changed: update, movedRepairId },
   })
 

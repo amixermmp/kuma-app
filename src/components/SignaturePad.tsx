@@ -90,7 +90,26 @@ export default function SignaturePad({ onSave, onClose }: Props) {
   const save = () => {
     const canvas = canvasRef.current
     if (!canvas) return
-    onSave(canvas.toDataURL('image/png'))
+    // ย่อลายเซ็นก่อนส่ง — เดิม export PNG เต็มขนาด canvas×devicePixelRatio (iPhone ~1440px) ได้ base64 ก้อนใหญ่
+    // ที่ไปกองในร่าง autosave (เขียน localStorage แบบ sync ทุกครั้ง) + ถูก render เป็น <img> ให้ iOS ถอดรหัส
+    // = หน่วง/จอขาวช่วงหลังเซ็น (ข้อ 7) ลายเซ็นเป็นลายเส้นบนพื้นขาว JPEG 500px พอกับการแสดง/เก็บ เล็กลงหลายเท่า
+    const MAX_W = 500
+    const scale = Math.min(1, MAX_W / canvas.width)
+    const out = document.createElement('canvas')
+    out.width = Math.round(canvas.width * scale)
+    out.height = Math.round(canvas.height * scale)
+    const ctx = out.getContext('2d')
+    let dataUrl: string
+    if (ctx) {
+      ctx.fillStyle = '#fff'
+      ctx.fillRect(0, 0, out.width, out.height)
+      ctx.drawImage(canvas, 0, 0, out.width, out.height)
+      dataUrl = out.toDataURL('image/jpeg', 0.8)
+      out.width = 0; out.height = 0
+    } else {
+      dataUrl = canvas.toDataURL('image/jpeg', 0.8)
+    }
+    onSave(dataUrl)
     onClose()
   }
 
