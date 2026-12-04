@@ -368,6 +368,22 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
   // ── Lock (daily only; monthly = auto-locked) ──────────────────────────────
   const [lockBike,   setLockBike]   = useState<boolean | null>(draft?.lockBike ?? null)
   const [lockError,  setLockError]  = useState(false)
+  // ช่องที่ยังไม่กรอก — กดบันทึกแล้วเลื่อนจอไปที่ช่องนั้นให้เลย + ขอบแดงกะพริบ + ข้อความลอยบนจอ
+  // (เดิมข้อความเตือนอยู่ล่างสุดใต้ฟอร์มยาว พนักงานมองไม่เห็น คิดว่ากดบันทึกแล้วเสร็จ เดินไปทำอย่างอื่น สัญญาค้าง)
+  const [missingToast, setMissingToast] = useState('')
+  const failAt = (targetId: string, msg: string) => {
+    setError(msg)
+    setMissingToast(msg)
+    setTimeout(() => setMissingToast(t => (t === msg ? '' : t)), 4000)
+    const el = document.getElementById(targetId)
+    if (!el) return
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    const prevOutline = el.style.outline, prevOffset = el.style.outlineOffset, prevRadius = el.style.borderRadius
+    el.style.outline = '3px solid #dc2626'
+    el.style.outlineOffset = '4px'
+    el.style.borderRadius = el.style.borderRadius || '10px'
+    setTimeout(() => { el.style.outline = prevOutline; el.style.outlineOffset = prevOffset; el.style.borderRadius = prevRadius }, 2500)
+  }
 
   // ── Signature ─────────────────────────────────────────────────────────────
   const [signature,    setSignature]    = useState<string | null>(draft?.signature ?? null)
@@ -712,21 +728,21 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
 
   // ── Submit ────────────────────────────────────────────────────────────────
   const handleSubmit = async () => {
-    if (sendType === null) { setError('กรุณาเลือกว่าสัญญานี้เกิดที่ไหน'); return }
-    if (!customerName.trim())  { setError('กรุณาใส่ชื่อลูกค้า'); return }
-    if (!isForeignNoPhone && !customerPhone.trim()) { setError('กรุณาใส่เบอร์โทร'); return }
-    if (!idCardNumber.trim())  { setError('กรุณากรอกเลขบัตรประชาชน/พาสปอร์ต (อ่านจากบัตรอัตโนมัติไม่ได้ ต้องกรอกเอง)'); return }
-    if (isStudent === null) { setError('กรุณาเลือกว่าลูกค้าเป็นนักศึกษาหรือไม่'); return }
-    if (isStudent && !photos.student_id_card) { setError('กรุณาแนบรูปบัตรนิสิต/นักศึกษาด้วย'); return }
-    if (showUniversityQuestion && studentUniversityAffiliation === null) { setError(`กรุณาเลือกว่าเป็นนักศึกษา ${studentPromoUniversity} หรือมหาลัยอื่นๆ`); return }
-    if (hasAccommodationProof === null) { setError('กรุณาเลือกว่ามีหลักฐานที่พักหรือไม่'); return }
-    if (hasAccommodationProof && !photos.accommodation_proof) { setError('กรุณาแนบหลักฐานที่พัก/โรงแรม'); return }
-    if (blacklistHit) { setError(`⛔ ${blacklistHit.name} ติดบัญชีแบล็คลิสต์ของร้าน ไม่สามารถเช่าได้`); return }
+    if (sendType === null) { failAt('sec-sendType', 'กรุณาเลือกว่าสัญญานี้เกิดที่ไหน'); return }
+    if (!customerName.trim())  { failAt('field-name', 'กรุณาใส่ชื่อลูกค้า'); return }
+    if (!isForeignNoPhone && !customerPhone.trim()) { failAt('field-phone', 'กรุณาใส่เบอร์โทร'); return }
+    if (!idCardNumber.trim())  { failAt('field-idcard', 'กรุณากรอกเลขบัตรประชาชน/พาสปอร์ต (อ่านจากบัตรอัตโนมัติไม่ได้ ต้องกรอกเอง)'); return }
+    if (isStudent === null) { failAt('field-student', 'กรุณาเลือกว่าลูกค้าเป็นนักศึกษาหรือไม่'); return }
+    if (isStudent && !photos.student_id_card) { failAt('photo-student_id_card', 'กรุณาแนบรูปบัตรนิสิต/นักศึกษาด้วย'); return }
+    if (showUniversityQuestion && studentUniversityAffiliation === null) { failAt('field-university', `กรุณาเลือกว่าเป็นนักศึกษา ${studentPromoUniversity} หรือมหาลัยอื่นๆ`); return }
+    if (hasAccommodationProof === null) { failAt('field-accommodation', 'กรุณาเลือกว่ามีหลักฐานที่พักหรือไม่'); return }
+    if (hasAccommodationProof && !photos.accommodation_proof) { failAt('photo-accommodation_proof', 'กรุณาแนบหลักฐานที่พัก/โรงแรม'); return }
+    if (blacklistHit) { failAt('field-name', `⛔ ${blacklistHit.name} ติดบัญชีแบล็คลิสต์ของร้าน ไม่สามารถเช่าได้`); return }
     if (studentPromo && studentPromoEligible && !photos.student_id_card) {
-      setError('ใช้สิทธิราคานักศึกษา — กรุณาแนบรูปบัตรนิสิต/นักศึกษาด้วย'); return
+      failAt('photo-student_id_card', 'ใช้สิทธิราคานักศึกษา — กรุณาแนบรูปบัตรนิสิต/นักศึกษาด้วย'); return
     }
-    if (!validDates)           { setError('กรุณาเลือกช่วงวันเช่าให้ถูกต้อง'); return }
-    if (paymentMethod === 'cash' && isThaiId) { setError('บัตรประชาชนไทย — จ่ายเงินสดไม่ได้ ต้องโอนเงินเท่านั้น'); return }
+    if (!validDates)           { failAt('sec-dates', 'กรุณาเลือกช่วงวันเช่าให้ถูกต้อง'); return }
+    if (paymentMethod === 'cash' && isThaiId) { failAt('field-paymethod', 'บัตรประชาชนไทย — จ่ายเงินสดไม่ได้ ต้องโอนเงินเท่านั้น'); return }
 
     // รูปบังคับ 4 อย่าง — บอกให้ชัดว่าขาดรูปไหน แล้วเลื่อนจอไปที่ช่องนั้นเลย กันพนักงานงงว่า "ครบแล้ว" ทั้งที่ฟอร์มยาวจนมองข้ามไปจุดใดจุดหนึ่ง
     const REQUIRED_PHOTO_LABELS: Record<string, string> = {
@@ -735,8 +751,7 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
     }
     const missingPhotoKey = Object.keys(REQUIRED_PHOTO_LABELS).find(k => !photos[k as keyof PhotoState])
     if (missingPhotoKey) {
-      setError(`กรุณาแนบ${REQUIRED_PHOTO_LABELS[missingPhotoKey]}ด้วย`)
-      document.getElementById(`photo-${missingPhotoKey}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      failAt(`photo-${missingPhotoKey}`, `กรุณาแนบ${REQUIRED_PHOTO_LABELS[missingPhotoKey]}ด้วย`)
       return
     }
 
@@ -757,7 +772,7 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
     // Lock is required for daily/onetime
     if (!isMonthlyContract && lockBike === null) {
       setLockError(true)
-      document.getElementById('lockSection')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      failAt('lockSection', 'กรุณาเลือกว่าจะล็อครถหรือไม่')
       return
     }
     setLockError(false)
@@ -767,7 +782,7 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
     try {
       if (isMonthlyContract) {
         if (!mMonthlyRate || parseFloat(mMonthlyRate) <= 0) {
-          setError('กรุณาใส่ราคาเช่าต่อเดือน')
+          failAt('field-monthly-rate', 'กรุณาใส่ราคาเช่าต่อเดือน')
           setLoading(false)
           return
         }
@@ -910,6 +925,16 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
   return (
     <div className="app-wrap">
 
+      {missingToast && (
+        <div role="alert" onClick={() => setMissingToast('')} style={{
+          position: 'fixed', top: 12, left: 12, right: 12, zIndex: 1000, maxWidth: 520, margin: '0 auto',
+          background: '#dc2626', color: '#fff', borderRadius: 12, padding: '12px 14px',
+          fontSize: 15, fontWeight: 700, boxShadow: '0 6px 20px rgba(0,0,0,.25)', cursor: 'pointer',
+        }}>
+          ⚠️ ยังบันทึกไม่ได้ — {missingToast}
+        </div>
+      )}
+
       {/* Header */}
       <div className="app-header" style={{ background: headerBg }}>
         <Link href={`/staff/bikes/${bike.id}/menu`} className="app-header-back">←</Link>
@@ -963,7 +988,7 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
         )}
 
         {/* สัญญานี้เกิดที่ไหน — ใช้ภายในให้พนักงานกดเลือกเอง ไม่ใช่คำถามที่ต้องถามลูกค้า */}
-        <div className="card" style={{ borderTop: '3px solid #dc2626' }}>
+        <div className="card" id="sec-sendType" style={{ borderTop: '3px solid #dc2626' }}>
           <div className="card-title">สัญญานี้เกิดที่ไหน *</div>
           <div style={{ display: 'flex', gap: '8px' }}>
             <button type="button" onClick={() => setSendType(sendType === 'shop' ? null : 'shop')} style={{
@@ -998,7 +1023,7 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
         <div className="card" style={{ borderTop: '3px solid #dc2626' }}>
           <StepTitle n={1}>ข้อมูลลูกค้า</StepTitle>
           <ScriptBox>รบกวนขอบัตรประชาชน กับโชว์หลักฐานการจองโรงแรมหน่อยค่ะ</ScriptBox>
-          <div className="field-row">
+          <div className="field-row" id="field-phone">
             <label className="field-label">เบอร์โทรศัพท์{isForeignNoPhone ? ' (ไม่บังคับ)' : ' *'}</label>
             <input className="field-input" type="tel" placeholder="081-234-5678"
               value={customerPhone}
@@ -1027,7 +1052,7 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
               </div>
             )}
           </div>
-          <div className="field-row">
+          <div className="field-row" id="field-name">
             <label className="field-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               ชื่อ - นามสกุล *
               {ocrLoading && <span style={{ fontSize: 11, color: '#6b7280', fontWeight: 400 }}>⏳ กำลังอ่านบัตร...</span>}
@@ -1052,7 +1077,7 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
               </div>
             )}
           </div>
-          <div className="field-row">
+          <div className="field-row" id="field-idcard">
             <label className="field-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               เลขบัตรประชาชน / พาสปอร์ต *
               {idCardNumber && <span style={{ fontSize: 11, color: '#16a34a', fontWeight: 400 }}>✓ อ่านจากบัตรแล้ว — แก้ไขได้ถ้าอ่านผิด</span>}
@@ -1067,7 +1092,7 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
               </div>
             )}
           </div>
-          <div className="field-row">
+          <div className="field-row" id="field-student">
             <label className="field-label">🎓 เป็นนักศึกษาไหม *</label>
             <YesNoToggle
               value={isStudent}
@@ -1075,7 +1100,7 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
               yesLabel="🎓 นักศึกษา" noLabel="บุคคลทั่วไป"
             />
             {isStudent === true && (
-              <div style={{ marginTop: '10px' }}>
+              <div style={{ marginTop: '10px' }} id="photo-student_id_card">
                 <div style={{ fontSize: '12px', color: '#166534', marginBottom: '8px', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '8px', padding: '8px 12px' }}>
                   ✓ ฟรีมัดจำ — ขอถ่ายรูปบัตรนักศึกษาด้วยนะคะ
                 </div>
@@ -1084,7 +1109,7 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
               </div>
             )}
             {showUniversityQuestion && (
-              <div style={{ marginTop: '10px' }}>
+              <div style={{ marginTop: '10px' }} id="field-university">
                 <label className="field-label">เป็นนักศึกษา {studentPromoUniversity} ไหม *</label>
                 <YesNoToggle
                   value={studentUniversityAffiliation === null ? null : studentUniversityAffiliation === 'affiliated'}
@@ -1114,7 +1139,7 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
             <PhotoUpload icon="🤳" hint="ลูกค้าถือบัตรให้เห็นหน้า" folder={folder}
               onUpload={setPhoto('selfie')} onRemove={clearPhoto('selfie')} />
           </div>
-          <div className="field-row">
+          <div className="field-row" id="field-accommodation">
             <label className="field-label">📎 มีหลักฐานที่พัก/โรงแรมไหม *</label>
             <YesNoToggle
               value={hasAccommodationProof}
@@ -1122,7 +1147,7 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
               yesLabel="🏨 มีหลักฐาน" noLabel="🚫 ไม่มี"
             />
             {hasAccommodationProof === true && (
-              <div style={{ marginTop: '10px' }}>
+              <div style={{ marginTop: '10px' }} id="photo-accommodation_proof">
                 <PhotoUpload icon="🏨" hint="ถ่ายรูปหรืออัพโหลดใบจอง/หน้าจอโรงแรม" folder={folder} quality="normal"
                   onUpload={setPhoto('accommodation_proof')} onRemove={clearPhoto('accommodation_proof')} />
               </div>
@@ -1141,7 +1166,7 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
         </div>
 
         {/* ② ช่วงเวลาเช่า + ประเภทสัญญา + ล็อครถ */}
-        <div className="card" style={{ borderTop: '3px solid #dc2626' }}>
+        <div className="card" id="sec-dates" style={{ borderTop: '3px solid #dc2626' }}>
           <StepTitle n={2}>ช่วงเวลาเช่า</StepTitle>
           {totalDays > 0 && (
             <ScriptBox>
@@ -1336,7 +1361,7 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
           <div className="card">
             <div className="card-title">รายละเอียดสัญญารายเดือน</div>
             <ScriptBox>ทวนนะคะ ราคาเดือนละ {(parseFloat(mMonthlyRate) || 0).toLocaleString()} บาท เก็บเงินทุกวันที่ {paymentDay} ของเดือนนะคะ</ScriptBox>
-            <div className="field-row">
+            <div className="field-row" id="field-monthly-rate">
               <label className="field-label">ราคาต่อเดือน (บาท) *</label>
               <input className="field-input" type="number" placeholder="2590"
                 value={mMonthlyRate} onChange={e => setMMonthlyRate(e.target.value)} />
@@ -1590,7 +1615,7 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
                 : `มัดจำ ฿${(parseFloat(depositAmount) || 0).toLocaleString()} — ${depositReason} (แก้เลขเองได้ถ้าจำเป็น)`}
           </div>
 
-          <div className="field-row">
+          <div className="field-row" id="field-paymethod">
             <label className="field-label">วิธีชำระ</label>
             <div style={{ display: 'flex', gap: '8px', marginTop: '6px' }}>
               {(['cash', 'transfer'] as const).map(m => {
