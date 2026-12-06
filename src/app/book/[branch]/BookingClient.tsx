@@ -1,16 +1,31 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { bangkokToUTC, utcToBangkokLocal } from '@/lib/time'
 import { searchAction, confirmAction, slipAction } from './actions'
 import type { WebModel } from '@/lib/booking/service'
 
 type Step = 'search' | 'select' | 'form' | 'pay' | 'done'
-
 type Hold = { ref: string; expires_at: string; fee: number }
 type DoneResult = { booking_ref: string }
+export type FleetModel = { brand: string; model: string; daily_rate: number; count: number }
 
 const DAY_MS = 86_400_000
+
+// ── ข้อมูล placeholder — TODO: แทนที่ด้วยของจริงของสาขาบางแสน ──
+const CONTACT = {
+  phone: '0XX-XXX-XXXX',
+  lineUrl: 'https://line.me/R/ti/p/@kuma',   // TODO: ลิงก์ LINE OA จริง
+  lineLabel: '@kuma',
+  address: 'สาขาบางแสน อ.เมือง จ.ชลบุรี',
+  hours: 'เปิดบริการทุกวัน 08:00–20:00 น.',
+  mapUrl: 'https://maps.google.com/?q=บางแสน',  // TODO: พิกัดจริง
+}
+const REVIEWS = [
+  { name: 'คุณ พิมพ์ ****', stars: 5, text: 'รถสะอาด รับรถง่ายมาก พนักงานน่ารัก แนะนำเลยค่ะ', date: 'ล่าสุด' },
+  { name: 'คุณ อาร์ม ****', stars: 5, text: 'จองออนไลน์สะดวกสุด โอนค่าจองแล้วได้เลขจองทันที', date: 'ล่าสุด' },
+  { name: 'คุณ ฟ้า ****', stars: 5, text: 'ราคาชัดเจน ไม่มีบวกเพิ่ม รถใหม่ขับดีมาก', date: 'ล่าสุด' },
+]
 
 function calcDays(fromLocal: string, toLocal: string): number {
   const s = new Date(fromLocal), e = new Date(toLocal)
@@ -22,6 +37,16 @@ function defaultRange() {
   const now = Date.now()
   const start = new Date(Math.ceil(now / 3_600_000) * 3_600_000)
   const end = new Date(start.getTime() + DAY_MS)
+  return { from: utcToBangkokLocal(start.toISOString()), to: utcToBangkokLocal(end.toISOString()) }
+}
+
+// ปุ่มลัดช่วงวันที่ (เริ่ม 10:00 ถ้ายังไม่เลยเวลา ไม่งั้นปัดชั่วโมงถัดไป)
+function rangePreset(startDayOffset: number, lengthDays: number) {
+  const base = new Date(); base.setHours(10, 0, 0, 0)
+  let start = new Date(base.getTime() + startDayOffset * DAY_MS)
+  const now = Date.now()
+  if (start.getTime() < now) start = new Date(Math.ceil(now / 3_600_000) * 3_600_000)
+  const end = new Date(start.getTime() + lengthDays * DAY_MS)
   return { from: utcToBangkokLocal(start.toISOString()), to: utcToBangkokLocal(end.toISOString()) }
 }
 
@@ -61,7 +86,7 @@ function slipErrMsg(error: string, delay?: number | null): string {
     case 'bad_image': return 'อ่านรูปสลิปไม่ได้ กรุณาถ่าย/อัปโหลดสลิปให้ชัดเจนอีกครั้งค่ะ'
     case 'not_payment_slip': return 'ไม่พบ QR สลิปโอนเงินในรูป กรุณาแนบสลิปการโอนที่ถูกต้องค่ะ'
     case 'wrong_receiver': return 'บัญชีผู้รับในสลิปไม่ตรงกับร้าน กรุณาติดต่อแอดมินค่ะ'
-    case 'bike_taken_after_pay': return 'ขออภัยค่ะ รถคันนี้เพิ่งถูกจองไป ทีมงานจะติดต่อคืนค่าจองให้โดยเร็วค่ะ'
+    case 'bike_taken_after_pay': return 'ขออภัยค่ะ รุ่นนี้เพิ่งเต็มพอดี ทีมงานจะติดต่อคืนค่าจองให้โดยเร็วค่ะ'
     case 'slip_quota':
     case 'slip_config_error':
     case 'convert_failed': return 'ระบบตรวจสลิปขัดข้องชั่วคราว กรุณาติดต่อแอดมินพร้อมแนบสลิปค่ะ'
@@ -70,8 +95,8 @@ function slipErrMsg(error: string, delay?: number | null): string {
 }
 
 export default function BookingClient({
-  branchId, branchName, fee, qrImageUrl,
-}: { branchId: string; branchName: string; fee: number; promptpayReady: boolean; qrImageUrl?: string | null }) {
+  branchId, branchName, fee, qrImageUrl, fleet,
+}: { branchId: string; branchName: string; fee: number; promptpayReady: boolean; qrImageUrl?: string | null; fleet: FleetModel[] }) {
   const [step, setStep] = useState<Step>('search')
   const def = useRef(defaultRange())
   const [fromLocal, setFromLocal] = useState(def.current.from)
@@ -99,22 +124,24 @@ export default function BookingClient({
   // นับถอยหลัง hold 10 นาที (ปล่อยให้ติดลบได้ เพื่อเผื่อเวลา grace หลังหมดเวลา)
   useEffect(() => {
     if (step !== 'pay' || !hold) return
-    const tick = () => {
-      setSecsLeft(Math.floor((new Date(hold.expires_at).getTime() - Date.now()) / 1000))
-    }
+    const tick = () => setSecsLeft(Math.floor((new Date(hold.expires_at).getTime() - Date.now()) / 1000))
     tick()
     const id = setInterval(tick, 1000)
     return () => clearInterval(id)
   }, [step, hold])
 
-  // เผื่อเวลาอีก 2 นาทีหลังนับถึง 0 ให้ยังแนบสลิปได้ (กันเคสจ่ายแล้วแนบไม่ทัน — เซิร์ฟเวอร์ตัดสินจริงอีกที
-  // ถ้าคันยังไม่โดนแย่งก็ยังจองได้) เกินจากนั้นค่อยปิดจริง
+  // เผื่อเวลาอีก 2 นาทีหลังนับถึง 0 ให้ยังแนบสลิปได้ (กันจ่ายแล้วแนบไม่ทัน — เซิร์ฟเวอร์ตัดสินจริง)
   const GRACE_SECS = 120
-  const timeUp = step === 'pay' && secsLeft <= 0          // หมดเวลาหลัก (เริ่มเตือนสีแดง)
-  const graceOver = step === 'pay' && secsLeft <= -GRACE_SECS // เลย grace แล้ว → ปิดจริง
+  const timeUp = step === 'pay' && secsLeft <= 0
+  const graceOver = step === 'pay' && secsLeft <= -GRACE_SECS
 
   function resetToSearch() {
     setStep('search'); setHold(null); setSelected(null); setSlipB64(''); setSlipPreview(''); setResult(null); setErr('')
+  }
+
+  function applyPreset(startOffset: number, len: number) {
+    const r = rangePreset(startOffset, len)
+    setFromLocal(r.from); setToLocal(r.to)
   }
 
   async function doSearch() {
@@ -134,6 +161,7 @@ export default function BookingClient({
       return
     }
     setModels(res.models); setFromISO(f); setToISO(t); setDays(res.days); setStep('select')
+    window.scrollTo({ top: 0, behavior: 'auto' })
   }
 
   async function doConfirm() {
@@ -175,44 +203,187 @@ export default function BookingClient({
     setResult({ booking_ref: res.booking_ref }); setStep('done')
   }
 
+  // ───────────────────────── LANDING (step = search) ─────────────────────────
+  if (step === 'search') {
+    return (
+      <div className="kw">
+        <style dangerouslySetInnerHTML={{ __html: styles }} />
+
+        {/* NAV */}
+        <nav className="knav">
+          <a href="#top" className="knav-logo">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/kuma-logo.png" alt="Kuma" />
+            <span>KUMA<small>สาขา{branchName.replace(/^KUMA\s*สาขา/, '')}</small></span>
+          </a>
+          <div className="knav-links">
+            <a href="#fleet">รถของเรา</a>
+            <a href="#why">ทำไมเลือกเรา</a>
+            <a href="#how">วิธีจอง</a>
+            <a href="#contact">ติดต่อ</a>
+          </div>
+          <a href="#book" className="knav-cta">จองเลย</a>
+        </nav>
+
+        {/* HERO + SEARCH */}
+        <header id="top" className="khero">
+          <div className="khero-inner">
+            <span className="kbadge">🟢 พร้อมรับจองออนไลน์ 24 ชม.</span>
+            <h1>เช่ามอเตอร์ไซค์<br />สาขา{branchName.replace(/^KUMA\s*สาขา/, '')}</h1>
+            <p>จองออนไลน์จบใน 5 นาที · เลือกรุ่นที่ชอบ · จ่ายค่าจองแค่ ฿{fee.toLocaleString()}</p>
+
+            <div id="book" className="ksearch">
+              <div className="ksearch-chips">
+                <button type="button" onClick={() => applyPreset(0, 1)}>วันนี้</button>
+                <button type="button" onClick={() => applyPreset(1, 1)}>พรุ่งนี้</button>
+                <button type="button" onClick={() => applyPreset(0, 3)}>3 วัน</button>
+                <button type="button" onClick={() => applyPreset(0, 7)}>1 สัปดาห์</button>
+              </div>
+              <div className="ksearch-fields">
+                <label>
+                  <span>วัน–เวลา รับรถ</span>
+                  <input type="datetime-local" value={fromLocal} onChange={e => setFromLocal(e.target.value)} />
+                </label>
+                <label>
+                  <span>วัน–เวลา คืนรถ</span>
+                  <input type="datetime-local" value={toLocal} onChange={e => setToLocal(e.target.value)} />
+                </label>
+              </div>
+              {err && <div className="kerr">{err}</div>}
+              <button className="ksearch-btn" disabled={busy} onClick={doSearch}>
+                {busy ? 'กำลังค้นหา…' : '🔍 ค้นหารุ่นที่ว่าง'}
+              </button>
+              <div className="ksearch-note">* จองได้สูงสุด 7 วัน — เช่าระยะยาวทักแอดมินผ่าน LINE</div>
+            </div>
+          </div>
+        </header>
+
+        {/* TRUST STATS */}
+        <section className="kstats">
+          <div><strong>{fleet.length}+</strong><span>รุ่นให้เลือก</span></div>
+          <div><strong>100%</strong><span>จองจบในเว็บ</span></div>
+          <div><strong>อัตโนมัติ</strong><span>ตรวจสลิปทันที</span></div>
+          <div><strong>฿{fee.toLocaleString()}</strong><span>ค่าจองเริ่มต้น</span></div>
+        </section>
+
+        {/* FLEET */}
+        <section id="fleet" className="ksec">
+          <div className="ksec-head">
+            <h2>รถพร้อมเช่า</h2>
+            <p>เลือกรุ่นที่ใช่ ราคาชัดเจนตั้งแต่แรก ไม่มีบวกเพิ่มทีหลัง</p>
+          </div>
+          <div className="kfleet">
+            {fleet.map(m => (
+              <div key={`${m.brand}__${m.model}`} className="kfleet-card">
+                <div className="kfleet-emoji">🛵</div>
+                <div className="kfleet-name">{m.brand} {m.model}</div>
+                <div className="kfleet-sub">มีให้เลือก {m.count} คัน</div>
+                {m.daily_rate > 0
+                  ? <div className="kfleet-price"><small>เริ่มต้น</small> ฿{m.daily_rate.toLocaleString()}<small>/วัน</small></div>
+                  : <div className="kfleet-price" style={{ fontSize: 15 }}>สอบถามราคา</div>}
+                <a href="#book" className="kfleet-btn">เช็กวันว่าง</a>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* WHY US */}
+        <section id="why" className="ksec ksec-alt">
+          <div className="ksec-head"><h2>ทำไมเลือกเรา</h2><p>เช่ากับคุมะแล้วสบายใจ</p></div>
+          <div className="kwhy">
+            {[
+              { i: '💰', t: 'ราคาชัด ไม่บวกเพิ่ม', d: 'เห็นราคาเท่าไหร่ จ่ายเท่านั้น ไม่มีค่าแอบแฝง' },
+              { i: '⚡', t: 'จองออนไลน์ทันที', d: 'เลือกรุ่น จ่ายค่าจอง รับเลขจองได้เลย 24 ชม.' },
+              { i: '✅', t: 'ตรวจสลิปอัตโนมัติ', d: 'โอนแล้วแนบสลิป ระบบยืนยันให้ทันที ไม่ต้องรอคน' },
+              { i: '🛵', t: 'รับรถสะดวก', d: 'มารับที่ร้าน พร้อมบัตรประชาชน + ใบขับขี่ตัวจริง' },
+            ].map(c => (
+              <div key={c.t} className="kwhy-card">
+                <div className="kwhy-i">{c.i}</div>
+                <div className="kwhy-t">{c.t}</div>
+                <div className="kwhy-d">{c.d}</div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* HOW TO */}
+        <section id="how" className="ksec">
+          <div className="ksec-head"><h2>จองง่าย 3 ขั้นตอน</h2><p>ใช้เวลาไม่ถึง 5 นาที</p></div>
+          <div className="ksteps">
+            {[
+              { n: 1, t: 'ค้นหารุ่น + วันที่', d: 'เลือกวันรับ–คืน แล้วเลือกรุ่นที่ชอบ' },
+              { n: 2, t: `จ่ายค่าจอง ฿${fee.toLocaleString()}`, d: 'สแกน QR จ่ายค่าจอง (หักจากค่าเช่า)' },
+              { n: 3, t: 'แนบสลิป รับเลขจอง', d: 'ระบบตรวจสลิปอัตโนมัติ ยืนยันทันที' },
+            ].map(s => (
+              <div key={s.n} className="kstep">
+                <div className="kstep-n">{s.n}</div>
+                <div><div className="kstep-t">{s.t}</div><div className="kstep-d">{s.d}</div></div>
+              </div>
+            ))}
+          </div>
+          <div style={{ textAlign: 'center', marginTop: 28 }}>
+            <a href="#book" className="knav-cta" style={{ display: 'inline-block', padding: '14px 32px', fontSize: 16 }}>เริ่มจองเลย</a>
+          </div>
+        </section>
+
+        {/* REVIEWS */}
+        <section id="reviews" className="ksec ksec-alt">
+          <div className="ksec-head"><h2>รีวิวจากลูกค้า</h2><p>เสียงจริงจากผู้ใช้บริการ</p></div>
+          <div className="kreviews">
+            {REVIEWS.map((r, i) => (
+              <div key={i} className="krev-card">
+                <div className="krev-stars">{'★'.repeat(r.stars)}</div>
+                <p>“{r.text}”</p>
+                <div className="krev-name">{r.name}</div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* CONTACT */}
+        <section id="contact" className="ksec">
+          <div className="ksec-head"><h2>ติดต่อร้าน</h2><p>สอบถาม/เช่าระยะยาว ทักได้เลย</p></div>
+          <div className="kcontact">
+            <div className="kcontact-info">
+              <div><span>📍 ที่อยู่</span>{CONTACT.address}</div>
+              <div><span>🕒 เวลาทำการ</span>{CONTACT.hours}</div>
+              <div><span>📞 โทร</span><a href={`tel:${CONTACT.phone.replace(/\D/g, '')}`}>{CONTACT.phone}</a></div>
+              <div><span>💬 LINE</span><a href={CONTACT.lineUrl} target="_blank" rel="noopener noreferrer">{CONTACT.lineLabel}</a></div>
+              <a href={CONTACT.lineUrl} target="_blank" rel="noopener noreferrer" className="kline-btn">💬 แอดไลน์สอบถาม</a>
+            </div>
+            <a href={CONTACT.mapUrl} target="_blank" rel="noopener noreferrer" className="kmap">
+              <div>🗺️</div><span>ดูแผนที่ร้าน</span>
+            </a>
+          </div>
+        </section>
+
+        {/* FOOTER */}
+        <footer className="kfooter">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/kuma-logo.png" alt="Kuma" />
+          <div>KUMA สาขา{branchName.replace(/^KUMA\s*สาขา/, '')} · เช่ามอเตอร์ไซค์</div>
+          <small>© {new Date().getFullYear()} Kuma Car Rental</small>
+        </footer>
+      </div>
+    )
+  }
+
+  // ───────────────────────── BOOKING FLOW (select / form / pay / done) ─────────────────────────
   return (
     <div className="app-wrap" style={{ paddingBottom: 32 }}>
-      {/* หัวเว็บ + โลโก้ */}
       <div style={{ background: 'var(--red)', padding: '18px 16px 16px', textAlign: 'center' }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/kuma-logo.png" alt="Kuma Car Rental" style={{ height: 96, objectFit: 'contain' }} />
+        <img src="/kuma-logo.png" alt="Kuma Car Rental" style={{ height: 96, objectFit: 'contain', cursor: 'pointer' }} onClick={resetToSearch} />
         <div style={{ color: '#fff', fontSize: 13, fontWeight: 600, marginTop: 4, opacity: .95 }}>
           จองมอเตอร์ไซค์ออนไลน์ · สาขา{branchName}
         </div>
       </div>
 
-      {/* แถบสเต็ป */}
       <StepBar step={step} />
 
       {err && (
         <div style={{ margin: '12px 12px 0', padding: '10px 12px', background: 'var(--danger-lt)', color: '#991b1b', borderRadius: 8, fontSize: 13, lineHeight: 1.5 }}>
           {err}
-        </div>
-      )}
-
-      {/* ── 1. ค้นหา ── */}
-      {step === 'search' && (
-        <div className="card">
-          <div className="card-title">เลือกวันรับ–คืนรถ</div>
-          <div className="field-row">
-            <label className="field-label">วัน–เวลา รับรถ</label>
-            <input type="datetime-local" className="field-input" value={fromLocal} onChange={e => setFromLocal(e.target.value)} />
-          </div>
-          <div className="field-row">
-            <label className="field-label">วัน–เวลา คืนรถ</label>
-            <input type="datetime-local" className="field-input" value={toLocal} onChange={e => setToLocal(e.target.value)} />
-          </div>
-          <div style={{ fontSize: 12, color: 'var(--gray)', marginBottom: 12 }}>
-            * จองออนไลน์ได้สูงสุด 7 วัน — เช่าระยะยาวติดต่อแอดมินผ่าน LINE
-          </div>
-          <button className="btn btn-primary" disabled={busy} onClick={doSearch}>
-            {busy ? 'กำลังค้นหา…' : 'ค้นหารถว่าง'}
-          </button>
         </div>
       )}
 
@@ -381,6 +552,7 @@ export default function BookingClient({
             💵 ค่าเช่าส่วนที่เหลือ (หักค่าจอง ฿{fee.toLocaleString()} แล้ว) จ่ายวันรับรถ<br />
             📞 มีคำถามทักแอดมินผ่าน LINE ได้เลยค่ะ
           </div>
+          <button className="btn" style={{ marginTop: 14, background: 'var(--border)', color: 'var(--text)' }} onClick={resetToSearch}>กลับหน้าแรก</button>
         </div>
       )}
     </div>
@@ -389,7 +561,7 @@ export default function BookingClient({
 
 function StepBar({ step }: { step: Step }) {
   const order: Step[] = ['search', 'select', 'form', 'pay', 'done']
-  const labels: Record<Step, string> = { search: 'ค้นหา', select: 'เลือกรถ', form: 'ข้อมูล', pay: 'จ่ายเงิน', done: 'เสร็จ' }
+  const labels: Record<Step, string> = { search: 'ค้นหา', select: 'เลือกรุ่น', form: 'ข้อมูล', pay: 'จ่ายเงิน', done: 'เสร็จ' }
   const cur = order.indexOf(step)
   return (
     <div style={{ display: 'flex', gap: 4, padding: '10px 12px', background: '#fff', borderBottom: '1px solid var(--border)' }}>
@@ -402,3 +574,116 @@ function StepBar({ step }: { step: Step }) {
     </div>
   )
 }
+
+// ───────────────────────── styles (landing) ─────────────────────────
+const styles = `
+  .kw { max-width: 100%; margin: 0 auto; background: #fff; color: var(--text); scroll-behavior: smooth; overflow-x: hidden; }
+  .kw * { box-sizing: border-box; }
+
+  /* NAV */
+  .knav { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 16px; background: rgba(255,255,255,.92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); }
+  .knav-logo { display: flex; align-items: center; gap: 8px; text-decoration: none; color: var(--text); font-weight: 800; }
+  .knav-logo img { height: 38px; width: auto; object-fit: contain; }
+  .knav-logo span { display: flex; flex-direction: column; line-height: 1.05; font-size: 16px; }
+  .knav-logo small { font-size: 10px; font-weight: 600; color: var(--gray); }
+  .knav-links { display: none; gap: 22px; }
+  .knav-links a { text-decoration: none; color: var(--text2); font-size: 14px; font-weight: 600; }
+  .knav-links a:hover { color: var(--red); }
+  .knav-cta { background: var(--red); color: #fff; text-decoration: none; font-weight: 700; font-size: 14px;
+    padding: 9px 18px; border-radius: 999px; box-shadow: 0 4px 14px rgba(225,29,72,.3); }
+  .knav-cta:hover { background: var(--red-dk); }
+  @media (min-width: 820px) { .knav-links { display: flex; } .knav { padding: 12px 40px; } }
+
+  /* HERO */
+  .khero { position: relative; background: linear-gradient(135deg, #f43f5e 0%, #e11d48 45%, #9f1239 100%); color: #fff; overflow: hidden; }
+  .khero::after { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 80% 20%, rgba(255,255,255,.18), transparent 45%); pointer-events: none; }
+  .khero-inner { position: relative; max-width: 760px; margin: 0 auto; padding: 48px 20px 56px; text-align: center; }
+  .kbadge { display: inline-block; background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.3); padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+  .khero h1 { font-size: 34px; font-weight: 900; line-height: 1.15; margin: 16px 0 10px; }
+  .khero p { font-size: 15px; opacity: .95; margin-bottom: 26px; }
+  @media (min-width: 820px) { .khero h1 { font-size: 46px; } .khero-inner { padding: 70px 20px 80px; } }
+
+  /* SEARCH CARD */
+  .ksearch { background: #fff; border-radius: 18px; padding: 18px; box-shadow: 0 20px 50px rgba(0,0,0,.25); text-align: left; color: var(--text); }
+  .ksearch-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .ksearch-chips button { background: var(--red-lt); color: var(--red); border: 1px solid #fecdd3; border-radius: 999px; padding: 7px 14px; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .ksearch-chips button:hover { background: var(--red); color: #fff; }
+  .ksearch-fields { display: grid; grid-template-columns: 1fr; gap: 12px; }
+  .ksearch-fields label { display: flex; flex-direction: column; gap: 5px; }
+  .ksearch-fields span { font-size: 12px; font-weight: 700; color: var(--text2); }
+  .ksearch-fields input { border: 1px solid var(--border); border-radius: 10px; padding: 12px; font-size: 15px; font-family: inherit; width: 100%; }
+  .ksearch-fields input:focus { outline: none; border-color: var(--red); }
+  .ksearch-btn { width: 100%; margin-top: 14px; background: var(--red); color: #fff; border: none; border-radius: 12px; padding: 15px; font-size: 16px; font-weight: 800; cursor: pointer; box-shadow: 0 8px 20px rgba(225,29,72,.3); }
+  .ksearch-btn:hover { background: var(--red-dk); } .ksearch-btn:disabled { opacity: .6; cursor: default; }
+  .ksearch-note { font-size: 11px; color: var(--gray); margin-top: 10px; text-align: center; }
+  .kerr { margin-top: 12px; background: var(--danger-lt); color: #991b1b; border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+  @media (min-width: 560px) { .ksearch-fields { grid-template-columns: 1fr 1fr; } }
+
+  /* STATS */
+  .kstats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1px; background: var(--border); border-bottom: 1px solid var(--border); }
+  .kstats > div { background: #fff; padding: 20px 10px; text-align: center; }
+  .kstats strong { display: block; font-size: 24px; font-weight: 900; color: var(--red); }
+  .kstats span { font-size: 12px; color: var(--gray); }
+  @media (min-width: 820px) { .kstats { grid-template-columns: repeat(4, 1fr); } }
+
+  /* SECTIONS */
+  .ksec { max-width: 1040px; margin: 0 auto; padding: 48px 20px; }
+  .ksec-alt { max-width: 100%; background: var(--gray-lt); }
+  .ksec-alt > * { max-width: 1040px; margin-left: auto; margin-right: auto; }
+  .ksec-head { text-align: center; margin-bottom: 30px; }
+  .ksec-head h2 { font-size: 26px; font-weight: 900; color: var(--text); }
+  .ksec-head p { font-size: 14px; color: var(--gray); margin-top: 6px; }
+
+  /* FLEET */
+  .kfleet { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+  .kfleet-card { background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 18px; text-align: center; transition: transform .15s, box-shadow .15s; }
+  .kfleet-card:hover { transform: translateY(-4px); box-shadow: 0 12px 30px rgba(0,0,0,.1); }
+  .kfleet-emoji { font-size: 34px; }
+  .kfleet-name { font-size: 15px; font-weight: 800; margin-top: 6px; }
+  .kfleet-sub { font-size: 12px; color: var(--green); font-weight: 600; margin-top: 2px; }
+  .kfleet-price { font-size: 22px; font-weight: 900; color: var(--red); margin: 10px 0 14px; }
+  .kfleet-price small { font-size: 11px; font-weight: 600; color: var(--gray); }
+  .kfleet-btn { display: block; background: var(--red-lt); color: var(--red); text-decoration: none; font-weight: 700; font-size: 14px; padding: 10px; border-radius: 10px; }
+  .kfleet-btn:hover { background: var(--red); color: #fff; }
+  @media (min-width: 640px) { .kfleet { grid-template-columns: repeat(3, 1fr); } }
+  @media (min-width: 920px) { .kfleet { grid-template-columns: repeat(4, 1fr); } }
+
+  /* WHY */
+  .kwhy { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+  .kwhy-card { background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 22px 18px; text-align: center; }
+  .kwhy-i { font-size: 34px; } .kwhy-t { font-size: 15px; font-weight: 800; margin: 8px 0 6px; }
+  .kwhy-d { font-size: 13px; color: var(--text2); line-height: 1.6; }
+  @media (min-width: 820px) { .kwhy { grid-template-columns: repeat(4, 1fr); } }
+
+  /* STEPS */
+  .ksteps { display: grid; grid-template-columns: 1fr; gap: 14px; max-width: 640px; margin: 0 auto; }
+  .kstep { display: flex; align-items: center; gap: 16px; background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; }
+  .kstep-n { flex-shrink: 0; width: 42px; height: 42px; border-radius: 50%; background: var(--red); color: #fff; font-size: 20px; font-weight: 900; display: flex; align-items: center; justify-content: center; }
+  .kstep-t { font-size: 15px; font-weight: 800; } .kstep-d { font-size: 13px; color: var(--text2); margin-top: 2px; }
+
+  /* REVIEWS */
+  .kreviews { display: grid; grid-template-columns: 1fr; gap: 14px; }
+  .krev-card { background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 20px; }
+  .krev-stars { color: #f59e0b; font-size: 18px; letter-spacing: 2px; }
+  .krev-card p { font-size: 14px; color: var(--text); line-height: 1.6; margin: 10px 0; }
+  .krev-name { font-size: 13px; font-weight: 700; color: var(--gray); }
+  @media (min-width: 820px) { .kreviews { grid-template-columns: repeat(3, 1fr); } }
+
+  /* CONTACT */
+  .kcontact { display: grid; grid-template-columns: 1fr; gap: 16px; }
+  .kcontact-info { background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 22px; }
+  .kcontact-info > div { display: flex; gap: 10px; padding: 9px 0; font-size: 14px; border-bottom: 1px solid var(--gray-lt); }
+  .kcontact-info > div span { width: 96px; flex-shrink: 0; color: var(--gray); font-weight: 600; }
+  .kcontact-info a { color: var(--red); text-decoration: none; font-weight: 600; }
+  .kline-btn { display: block; margin-top: 16px; background: #06c755; color: #fff; text-align: center; text-decoration: none; font-weight: 800; padding: 14px; border-radius: 12px; border-bottom: none; }
+  .kmap { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: var(--gray-lt); border: 1px dashed var(--border); border-radius: 16px; min-height: 180px; text-decoration: none; color: var(--text2); font-weight: 700; }
+  .kmap div { font-size: 40px; }
+  @media (min-width: 760px) { .kcontact { grid-template-columns: 1fr 1fr; } }
+
+  /* FOOTER */
+  .kfooter { background: var(--dark); color: #fff; text-align: center; padding: 30px 20px; }
+  .kfooter img { height: 54px; object-fit: contain; }
+  .kfooter div { font-size: 14px; font-weight: 700; margin-top: 8px; }
+  .kfooter small { font-size: 12px; opacity: .6; display: block; margin-top: 6px; }
+`
