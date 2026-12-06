@@ -44,13 +44,23 @@ export default async function SendCarPage({
     .eq('branch_id', bike.branch_id)
     .maybeSingle()
 
-  // Pre-fill from booking if coming from assign flow
+  // งานค้างทำสัญญาที่เซฟไว้ฝั่ง server (กู้ข้ามเครื่อง/ทำต่อจากคนอื่น) — เอาเฉพาะที่ยังไม่หมดอายุ (นิ่ง < 10 นาที)
+  const { data: draftRow } = await supabase
+    .from('contract_drafts')
+    .select('payload, booking_id, last_active_at')
+    .eq('bike_id', params.bikeId)
+    .gt('last_active_at', new Date(Date.now() - 10 * 60 * 1000).toISOString())
+    .maybeSingle()
+  const serverDraft = draftRow?.payload ?? null
+
+  // Pre-fill from booking if coming from assign flow — หรือจากงานค้างที่เคยผูกคิวจองไว้ (ทำต่อจะได้ยังปิดคิวถูก)
+  const effectiveBookingId = searchParams.bookingId ?? draftRow?.booking_id ?? null
   let booking = null
-  if (searchParams.bookingId) {
+  if (effectiveBookingId) {
     const { data } = await supabase
       .from('bookings')
       .select('id, customer_name, customer_phone, customer_hotel, start_datetime, end_datetime, total_days, daily_rate, notes, original_requested_brand, original_requested_model, reassign_reason')
-      .eq('id', searchParams.bookingId)
+      .eq('id', effectiveBookingId)
       .eq('status', 'confirmed')
       .single()
     booking = data ?? null
@@ -116,6 +126,7 @@ export default async function SendCarPage({
       staffId={staffId}
       promotions={promotions ?? []}
       prefillBooking={booking}
+      serverDraft={serverDraft}
       prefillFrom={searchParams.from}
       prefillTo={searchParams.to}
       upcomingBookings={allUpcomingBookings}

@@ -109,6 +109,21 @@ export default async function StaffHomePage() {
     webInquiriesOn = false
   }
 
+  // สัญญาที่ทำค้างไว้ (เซฟฝั่ง server, นิ่ง < 10 นาที) — พนักงานในสาขากดทำต่อได้ (กู้ข้ามเครื่อง/รับช่วงต่อจากเพื่อน)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let inProgressDrafts: any[] = []
+  try {
+    let dq = supabase.from('contract_drafts')
+      .select('bike_id, started_by_name, kind, last_active_at, bikes(license_plate, brand, model)')
+      .gt('last_active_at', new Date(now.getTime() - 10 * 60 * 1000).toISOString())
+      .order('last_active_at', { ascending: false })
+    if (allowedBranchIds) dq = dq.in('branch_id', allowedBranchIds)
+    const { data } = await dq
+    inProgressDrafts = data ?? []
+  } catch {
+    inProgressDrafts = []
+  }
+
   const QUICK_ACTIONS = [
     { Icon: Search, label: 'ค้นหารถ',    href: '/staff/search' },
     { Icon: Bike,   label: 'รวมรถ',       href: '/staff/fleet' },
@@ -208,6 +223,42 @@ export default async function StaffHomePage() {
             ))}
           </div>
         </Link>
+      )}
+
+      {/* สัญญาที่ทำค้างไว้ — กดทำต่อได้ (กู้ข้ามเครื่อง / รับช่วงต่อจากเพื่อน) */}
+      {inProgressDrafts.length > 0 && (
+        <div style={{ margin: '0 16px 12px' }}>
+          <div style={{ color: 'rgba(255,255,255,.55)', fontSize: '11px', fontWeight: 600, marginBottom: '6px', paddingLeft: '2px' }}>
+            📝 สัญญาที่ทำค้างไว้ — แตะเพื่อทำต่อ
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+            {inProgressDrafts.map((d: any) => {
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              const bike = Array.isArray(d.bikes) ? d.bikes[0] : (d.bikes as any)
+              return (
+                <Link key={d.bike_id} href={`/staff/send/${d.bike_id}`} style={{ textDecoration: 'none' }}>
+                  <div style={{
+                    background: '#2a2412', border: '1px solid rgba(251,191,36,.25)', borderRadius: '14px',
+                    padding: '12px 14px', display: 'flex', alignItems: 'center', gap: '12px',
+                  }}>
+                    <Send size={18} color="#fbbf24" strokeWidth={1.75} />
+                    <div style={{ flex: 1 }}>
+                      <div style={{ color: '#fff', fontSize: '13px', fontWeight: 700 }}>
+                        {bike ? `${bike.license_plate} ${bike.brand} ${bike.model}` : 'รถ (ไม่พบข้อมูล)'}
+                        {d.kind === 'monthly' ? ' · รายเดือน' : ''}
+                      </div>
+                      <div style={{ color: 'rgba(255,255,255,.55)', fontSize: '11px', marginTop: '2px' }}>
+                        {d.started_by_name ? `${d.started_by_name} ทำค้างอยู่` : 'ทำค้างอยู่'}
+                      </div>
+                    </div>
+                    <div style={{ color: '#fbbf24', fontSize: '18px' }}>›</div>
+                  </div>
+                </Link>
+              )
+            })}
+          </div>
+        </div>
       )}
 
       {/* Quick actions — white sheet floating up, fills remaining height */}

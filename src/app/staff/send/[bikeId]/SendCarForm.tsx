@@ -199,6 +199,7 @@ type Props = {
   staffId: string
   promotions: Promotion[]
   prefillBooking?: PrefillBooking
+  serverDraft?: DraftData | null        // งานค้างที่เซฟไว้ฝั่ง server (กู้ข้ามเครื่อง/ทำต่อจากคนอื่น)
   prefillFrom?: string  // datetime-local Bangkok format e.g. "2026-07-01T10:00"
   prefillTo?: string
   upcomingBookings?: UpcomingBooking[]
@@ -281,13 +282,13 @@ function bkkTimePart(iso: string): string {
 }
 
 // ── Component ────────────────────────────────────────────────────────────────
-export default function SendCarForm({ bike, staffId, promotions, prefillBooking, prefillFrom, prefillTo, upcomingBookings, promoPayDays = 5, qrDailyUrl, qrMonthlyUrl, lineQrUrl, lineId, whatsappQrUrl, whatsappNumber, studentPromoUniversity, contactPhone, documentTheme = 'kuma', engineDueKm = null, engineIntervalKm = null }: Props) {
+export default function SendCarForm({ bike, staffId, promotions, prefillBooking, serverDraft = null, prefillFrom, prefillTo, upcomingBookings, promoPayDays = 5, qrDailyUrl, qrMonthlyUrl, lineQrUrl, lineId, whatsappQrUrl, whatsappNumber, studentPromoUniversity, contactPhone, documentTheme = 'kuma', engineDueKm = null, engineIntervalKm = null }: Props) {
   const DRAFT_KEY = `send_draft_${bike.id}`
   const [showWhatsapp, setShowWhatsapp] = useState(false)
 
-  // Load saved draft once (skip if from booking flow)
+  // โหลดงานค้าง: server draft (กู้ข้ามเครื่อง/ทำต่อจากคนอื่น) มาก่อนเสมอ → ไม่งั้นใช้ของในเครื่อง (เฉพาะ walk-in)
   const router = useRouter()
-  const [draft] = useState<DraftData | null>(() => prefillBooking ? null : getDraft(`send_draft_${bike.id}`))
+  const [draft] = useState<DraftData | null>(() => serverDraft ?? (prefillBooking ? null : getDraft(`send_draft_${bike.id}`)))
 
   // ── Customer ──────────────────────────────────────────────────────────────
   const [customerName,  setCustomerName]  = useState(draft?.customerName  ?? prefillBooking?.customer_name  ?? '')
@@ -402,10 +403,55 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
     returnFee, sendType, sendAddress, sendFee,
   }
 
+  // เซฟงานค้างขึ้น server (debounce ~2s) — ทำทุกกรณีรวมมาจากคิวจอง เพื่อกู้ข้ามเครื่อง/ส่งต่อให้คนอื่นทำต่อ
+  // + เป็นฐานล็อครถในอนาคต · ต่ออายุ last_active_at ไปในตัวทุกครั้งที่มีการแก้ไข
+  const serverSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const postServerDraft = useCallback((immediate = false) => {
+    const run = () => {
+      fetch('/api/staff/contract-draft/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          bikeId: bike.id,
+          kind: latestDraft.current.contractType === 'monthly' ? 'monthly' : 'daily',
+          bookingId: prefillBooking?.id ?? null,
+          payload: latestDraft.current,
+        }),
+      }).catch(() => {/* non-critical */})
+    }
+    if (serverSaveTimer.current) clearTimeout(serverSaveTimer.current)
+    if (immediate) run()
+    else serverSaveTimer.current = setTimeout(run, 2000)
+  }, [bike.id, prefillBooking])
+
+  const clearServerDraft = useCallback(() => {
+    if (serverSaveTimer.current) clearTimeout(serverSaveTimer.current)
+    fetch('/api/staff/contract-draft/clear', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bikeId: bike.id }),
+    }).catch(() => {/* non-critical */})
+  }, [bike.id])
+
+  // ยกเลิกการทำสัญญาคันนี้ — ล้างงานค้าง (ปล่อยคันคืน) แทนที่จะแค่กดออกจากหน้าแล้วทิ้งค้างไว้
+  const handleAbandon = () => {
+    if (!confirm('ยกเลิกการทำสัญญาคันนี้?\nงานค้าง/ข้อมูลที่กรอกไว้จะถูกล้าง')) return
+    clearServerDraft()
+    clearDraft(DRAFT_KEY)
+    router.push('/staff/home')
+  }
+
+  // จับจอง (claim) คันนี้ทันทีที่เปิดฟอร์ม — คันจะได้โผล่ในรายการ "ทำต่อ" และ (อนาคต) หายจากเว็บจองทันที
+  useEffect(() => {
+    postServerDraft(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   // เขียนร่างแบบ debounce — รอหยุดพิมพ์ 600ms ค่อยเซฟครั้งเดียว ไม่เขียน localStorage (ซึ่ง synchronous + มีลายเซ็น base64
   // ก้อนใหญ่) ทุกตัวอักษร เดิมเขียนทุกครั้งที่แตะ/พิมพ์ = บล็อก main thread บน iPhone จนปุ่มกดแล้วหน่วง
   const draftSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => {
+    postServerDraft() // งานค้างฝั่ง server — ทำทุกกรณี (รวมมาจากคิวจอง)
     if (prefillBooking) return
     if (draftSaveTimer.current) clearTimeout(draftSaveTimer.current)
     draftSaveTimer.current = setTimeout(() => saveDraft(DRAFT_KEY, latestDraft.current), 600)
@@ -414,7 +460,7 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
       studentPromo, contractType, mMonthlyRate, odometer, fuelFull, paymentMethod,
       depositAmount, lockBike, signature, photos, prefillBooking, isStudent, hasAccommodationProof, depositMethod,
       studentUniversityAffiliation, isForeignNoPhone, altContact,
-      returnFee, sendType, sendAddress, sendFee])
+      returnFee, sendType, sendAddress, sendFee, postServerDraft])
 
   // Save signature immediately (don't wait for effect — avoids race on tab switch)
   const handleSaveSignature = useCallback((sig: string) => {
@@ -826,6 +872,7 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
         }
         if (!res.ok) { setError(data.error || 'เกิดข้อผิดพลาด'); return }
         clearDraft(DRAFT_KEY)
+        clearServerDraft()
         setCreatedType('monthly')
         setFastLaneConflictId(data.fastLaneConflictId ?? null)
         setCreatedRentalId(data.rentalId ?? data.id ?? null)
@@ -887,6 +934,7 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
         }
         if (!res.ok) { setError(data.error || 'เกิดข้อผิดพลาด'); return }
         clearDraft(DRAFT_KEY)
+        clearServerDraft()
         setCreatedType('daily')
         setCreatedRentalId(data.rentalId ?? data.id ?? null)
         setCreatedPaymentId(data.paymentId ?? null)
@@ -929,10 +977,17 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
       {/* Header */}
       <div className="app-header" style={{ background: headerBg }}>
         <Link href={`/staff/bikes/${bike.id}/menu`} className="app-header-back">←</Link>
-        <div>
+        <div style={{ flex: 1 }}>
           <h1>ส่งรถ 🛵</h1>
           <div className="sub">{bike.license_plate} {bike.brand} {bike.model}</div>
         </div>
+        <button type="button" onClick={handleAbandon} style={{
+          background: 'rgba(255,255,255,.15)', color: '#fff', border: 'none', borderRadius: 8,
+          padding: '6px 10px', fontSize: 12, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer',
+          whiteSpace: 'nowrap',
+        }}>
+          ยกเลิกคันนี้
+        </button>
       </div>
 
       <div className="section-pad">
