@@ -111,6 +111,7 @@ export default async function OwnerDashboardPage({
     bikesRes, bookingsMonthRes, bookingsRecentRes, branchesRes, pendingRes,
     rentalsMonthRes, monthlyPaymentsRes, expensesRes, repairCostsRes,
     rentalsPrevRes, monthlyPaymentsPrevRes,
+    cancelledRes, cancelledPrevRes,
   ] = await Promise.all([
     admin.from('bikes').select('id, status, branch_id, brand, model, license_plate'),
     admin.from('bookings')
@@ -193,6 +194,25 @@ export default async function OwnerDashboardPage({
       .is('voided_at', null)
       .gte('paid_date', prevPeriodStartDate)
       .lte('paid_date', prevPeriodEndDate),
+    // จองที่ถูกยกเลิกในช่วง (นับตามวันนัดรับรถ ให้ตรงกับการนับรายการเช่า) — เอา cancel_reason มาแยก "อื่นๆ"
+    (() => {
+      let q = admin.from('bookings')
+        .select('cancel_reason')
+        .eq('status', 'cancelled')
+        .gte('start_datetime', periodStart.toISOString())
+        .lte('start_datetime', periodEnd.toISOString())
+      if (branch) q = q.eq('branch_id', branch)
+      return q
+    })(),
+    (() => {
+      let q = admin.from('bookings')
+        .select('cancel_reason')
+        .eq('status', 'cancelled')
+        .gte('start_datetime', prevPeriodStart.toISOString())
+        .lte('start_datetime', prevPeriodEnd.toISOString())
+      if (branch) q = q.eq('branch_id', branch)
+      return q
+    })(),
   ])
 
   const bikes          = bikesRes.data ?? []
@@ -206,6 +226,12 @@ export default async function OwnerDashboardPage({
                         + (repairCostsRes.data ?? []).reduce((s, r) => s + (Number(r.repair_cost) || 0), 0)
 
   const monthlyPaymentsScoped = (monthlyPayments as any[]).filter(p => !branch || one(p.monthly_rentals)?.branch_id === branch)
+
+  // ยอดยกเลิกจอง — นับจริงทุกอันยกเว้น cancel_reason='other' (รวม legacy NULL ของจองเก่า); "อื่นๆ" แยกโชว์ ไม่นับ
+  const cancelledRows     = (cancelledRes.data ?? []) as { cancel_reason: string | null }[]
+  const realCancelled     = cancelledRows.filter(b => b.cancel_reason !== 'other').length
+  const otherCancelled    = cancelledRows.filter(b => b.cancel_reason === 'other').length
+  const prevRealCancelled = ((cancelledPrevRes.data ?? []) as { cancel_reason: string | null }[]).filter(b => b.cancel_reason !== 'other').length
 
   // Fleet stats — สโคปตามสาขาที่เลือก (ถ้ามี)
   const scopedBikes = branch ? bikes.filter(b => b.branch_id === branch) : bikes
@@ -413,6 +439,26 @@ export default async function OwnerDashboardPage({
         </div>
         <div style={{ fontSize: '12px', color: '#22c55e', fontWeight: 700, marginTop: '4px' }}>
           {utilization}% — {utilization >= 80 ? 'ดีมาก' : utilization >= 60 ? 'ดี' : 'ควรปรับปรุง'}
+        </div>
+      </Card>
+
+      {/* ยอดยกเลิกจอง */}
+      <Card>
+        <CardTitle>❌ ยอดยกเลิกจอง — {periodLabel}</CardTitle>
+        <div style={{ display: 'flex', gap: '8px' }}>
+          <div style={{ flex: 1, background: 'rgba(239,68,68,.12)', borderRadius: '10px', padding: '12px', textAlign: 'center' }}>
+            <div style={{ fontSize: '24px', fontWeight: 800, color: '#ef4444' }}>{realCancelled}</div>
+            <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '2px' }}>
+              ยกเลิกจริง{prevRealCancelled > 0 ? ` • ช่วงก่อน ${prevRealCancelled}` : ''}
+            </div>
+          </div>
+          <div style={{ flex: 1, background: 'rgba(148,163,184,.12)', borderRadius: '10px', padding: '12px', textAlign: 'center' }}>
+            <div style={{ fontSize: '24px', fontWeight: 800, color: '#cbd5e1' }}>{otherCancelled}</div>
+            <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '2px' }}>อื่นๆ (ไม่นับ)</div>
+          </div>
+        </div>
+        <div style={{ fontSize: '11px', color: '#64748b', marginTop: '8px' }}>
+          &ldquo;อื่นๆ&rdquo; = อัพเกรด/เปลี่ยนรุ่น/กดผิด — ไม่นับเป็นยกเลิกจริง
         </div>
       </Card>
 
