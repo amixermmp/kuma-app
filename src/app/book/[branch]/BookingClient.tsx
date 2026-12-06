@@ -70,8 +70,8 @@ function slipErrMsg(error: string, delay?: number | null): string {
 }
 
 export default function BookingClient({
-  branchId, branchName, fee,
-}: { branchId: string; branchName: string; fee: number; promptpayReady: boolean }) {
+  branchId, branchName, fee, qrImageUrl,
+}: { branchId: string; branchName: string; fee: number; promptpayReady: boolean; qrImageUrl?: string | null }) {
   const [step, setStep] = useState<Step>('search')
   const def = useRef(defaultRange())
   const [fromLocal, setFromLocal] = useState(def.current.from)
@@ -313,9 +313,13 @@ export default function BookingClient({
               </div>
               <div style={{ textAlign: 'center' }}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/api/line/qr?branch=${branchId}&amount=${hold.fee}`} alt="PromptPay QR"
-                  style={{ width: 220, height: 220, objectFit: 'contain', border: '1px solid var(--border)', borderRadius: 12 }} />
-                <div style={{ fontSize: 12, color: 'var(--gray)', marginTop: 6 }}>PromptPay · เปิดแอปธนาคารแล้วสแกน</div>
+                <img src={qrImageUrl || `/api/line/qr?branch=${branchId}&amount=${hold.fee}`} alt="QR รับเงิน"
+                  style={{ width: qrImageUrl ? 260 : 220, maxWidth: '100%', objectFit: 'contain', border: '1px solid var(--border)', borderRadius: 12 }} />
+                <div style={{ fontSize: 12, color: 'var(--gray)', marginTop: 6 }}>
+                  {qrImageUrl
+                    ? `เปิดแอปธนาคารสแกน แล้วพิมพ์ยอด ฿${hold.fee.toLocaleString()}`
+                    : 'PromptPay · เปิดแอปธนาคารแล้วสแกน (ยอดล็อกไว้แล้ว)'}
+                </div>
               </div>
 
               <div style={{ borderTop: '1px solid var(--border)', margin: '16px 0 12px' }} />

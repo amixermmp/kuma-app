@@ -19,6 +19,7 @@ export type WebBranch = {
   enabled: boolean
   fee: number
   promptpayReady: boolean
+  qrImageUrl: string | null
 }
 
 export type WebBike = {
@@ -47,7 +48,7 @@ function genRef() {
 export async function resolveWebBranch(admin: Admin, slug: string): Promise<WebBranch | null> {
   const { data } = await admin
     .from('branch_settings')
-    .select('branch_id, web_booking_enabled, web_booking_fee, promptpay_id')
+    .select('branch_id, web_booking_enabled, web_booking_fee, promptpay_id, web_qr_url')
     .eq('web_slug', slug)
     .maybeSingle()
   if (!data?.branch_id) return null
@@ -57,7 +58,8 @@ export async function resolveWebBranch(admin: Admin, slug: string): Promise<WebB
     name: br?.name ?? '',
     enabled: data.web_booking_enabled === true,
     fee: Number(data.web_booking_fee ?? 49),
-    promptpayReady: !!data.promptpay_id,
+    promptpayReady: !!(data.promptpay_id || data.web_qr_url),
+    qrImageUrl: data.web_qr_url ?? null,
   }
 }
 
@@ -122,11 +124,11 @@ export async function createWebHold(admin: Admin, p: {
 
   const { data: settings } = await admin
     .from('branch_settings')
-    .select('web_booking_enabled, promptpay_id, web_booking_fee')
+    .select('web_booking_enabled, promptpay_id, web_booking_fee, web_qr_url')
     .eq('branch_id', p.branchId)
     .maybeSingle()
   if (settings?.web_booking_enabled !== true) return { ok: false, status: 403, error: 'booking_disabled' }
-  if (!settings.promptpay_id) return { ok: false, status: 503, error: 'promptpay_not_set' }
+  if (!settings.promptpay_id && !settings.web_qr_url) return { ok: false, status: 503, error: 'promptpay_not_set' }
   const fee = Number(settings.web_booking_fee ?? 49)
 
   // เช็กว่างครั้งสุดท้าย + ดึงราคา/รุ่นที่ผ่านตัวค้นหา (resolved rate ตรงกับที่โชว์ลูกค้า)
@@ -180,7 +182,8 @@ export async function createWebHold(admin: Admin, p: {
       hold_id: data.hold_id,
       expires_at: data.expires_at,
       fee,
-      qr_url: `${p.origin}/api/line/qr?branch=${p.branchId}&amount=${fee}`,
+      // ถ้าสาขาตั้งรูป QR ไว้ (เช่น KShop) ใช้รูปนั้น; ไม่งั้นสร้าง QR พร้อมเพย์ระบุยอดอัตโนมัติ
+      qr_url: settings.web_qr_url || `${p.origin}/api/line/qr?branch=${p.branchId}&amount=${fee}`,
     }
   }
   return { ok: false, status: 500, error: 'confirm_failed' }

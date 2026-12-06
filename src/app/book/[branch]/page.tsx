@@ -29,6 +29,7 @@ export default async function BookPage({ params }: { params: { branch: string } 
       branchName={branch.name}
       fee={branch.fee}
       promptpayReady={branch.promptpayReady}
+      qrImageUrl={branch.qrImageUrl}
     />
   )
 }
