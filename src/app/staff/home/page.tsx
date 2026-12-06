@@ -5,6 +5,7 @@ import { ScanLine, Pin, Search, Bike, Send, Wrench, FileText, Droplet, Undo2, Ph
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getStaffBranchIds, getAllowedBikeIds, getStaffOwnBranchId } from '@/lib/staffBranch'
 import { loadScheduleConfig } from '@/lib/schedule'
+import InProgressDrafts, { DraftItem } from '@/components/staff/InProgressDrafts'
 
 export const dynamic = 'force-dynamic'
 
@@ -124,6 +125,19 @@ export default async function StaffHomePage() {
     inProgressDrafts = []
   }
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const inProgressDraftItems: DraftItem[] = inProgressDrafts.map((d: any) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const bike = Array.isArray(d.bikes) ? d.bikes[0] : (d.bikes as any)
+    return {
+      bikeId: d.bike_id,
+      label: bike ? `${bike.license_plate} ${bike.brand} ${bike.model}` : 'รถ (ไม่พบข้อมูล)',
+      startedByName: d.started_by_name ?? null,
+      kind: d.kind ?? 'daily',
+      lastActiveAt: d.last_active_at,
+    }
+  })
+
   const QUICK_ACTIONS = [
     { Icon: Search, label: 'ค้นหารถ',    href: '/staff/search' },
     { Icon: Bike,   label: 'รวมรถ',       href: '/staff/fleet' },
@@ -225,41 +239,8 @@ export default async function StaffHomePage() {
         </Link>
       )}
 
-      {/* สัญญาที่ทำค้างไว้ — กดทำต่อได้ (กู้ข้ามเครื่อง / รับช่วงต่อจากเพื่อน) */}
-      {inProgressDrafts.length > 0 && (
-        <div style={{ margin: '0 16px 12px' }}>
-          <div style={{ color: 'rgba(255,255,255,.55)', fontSize: '11px', fontWeight: 600, marginBottom: '6px', paddingLeft: '2px' }}>
-            📝 สัญญาที่ทำค้างไว้ — แตะเพื่อทำต่อ
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-            {inProgressDrafts.map((d: any) => {
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              const bike = Array.isArray(d.bikes) ? d.bikes[0] : (d.bikes as any)
-              return (
-                <Link key={d.bike_id} href={`/staff/send/${d.bike_id}`} style={{ textDecoration: 'none' }}>
-                  <div style={{
-                    background: '#2a2412', border: '1px solid rgba(251,191,36,.25)', borderRadius: '14px',
-                    padding: '12px 14px', display: 'flex', alignItems: 'center', gap: '12px',
-                  }}>
-                    <Send size={18} color="#fbbf24" strokeWidth={1.75} />
-                    <div style={{ flex: 1 }}>
-                      <div style={{ color: '#fff', fontSize: '13px', fontWeight: 700 }}>
-                        {bike ? `${bike.license_plate} ${bike.brand} ${bike.model}` : 'รถ (ไม่พบข้อมูล)'}
-                        {d.kind === 'monthly' ? ' · รายเดือน' : ''}
-                      </div>
-                      <div style={{ color: 'rgba(255,255,255,.55)', fontSize: '11px', marginTop: '2px' }}>
-                        {d.started_by_name ? `${d.started_by_name} ทำค้างอยู่` : 'ทำค้างอยู่'}
-                      </div>
-                    </div>
-                    <div style={{ color: '#fbbf24', fontSize: '18px' }}>›</div>
-                  </div>
-                </Link>
-              )
-            })}
-          </div>
-        </div>
-      )}
+      {/* สัญญาที่ทำค้างไว้ — นับถอยหลังสด + ปุ่มทำต่อ/ยกเลิก (กู้ข้ามเครื่อง / รับช่วงต่อจากเพื่อน) */}
+      <InProgressDrafts drafts={inProgressDraftItems} />
 
       {/* Quick actions — white sheet floating up, fills remaining height */}
       <div style={{ background: '#fff', borderRadius: '20px 20px 0 0', padding: '18px 16px 24px', flex: 1 }}>
