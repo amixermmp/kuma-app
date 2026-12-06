@@ -52,6 +52,7 @@ export default async function BookPage({ params }: { params: { branch: string } 
       qrImageUrl={branch.qrImageUrl}
       fleet={fleet}
       delivery={branch.delivery}
+      slug={params.branch}
     />
   )
 }

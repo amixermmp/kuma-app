@@ -301,6 +301,73 @@ export async function createWebHold(admin: Admin, p: {
   return { ok: false, status: 409, error: 'MODEL_FULL' }
 }
 
+// ── ตรวจสอบการจอง (ลูกค้าค้นด้วยเลขจอง + เบอร์ ต้องตรงทั้งคู่ — กันคนอื่นแอบดู) ──
+export type BookingLookup = {
+  ref: string
+  status: 'confirmed' | 'cancelled' | 'completed' | 'other'
+  statusLabel: string
+  brand: string | null
+  model: string | null
+  start: string
+  end: string
+  totalDays: number
+  total: number
+  feePaid: number
+  deliveryType: 'shop' | 'offsite'
+  deliveryPlace: string | null
+  deliveryFee: number | null
+}
+export type LookupResult =
+  | { ok: true; booking: BookingLookup }
+  | { ok: false; error: 'not_found' | 'invalid_request' }
+
+export async function lookupWebBooking(admin: Admin, branchId: string, ref: string, phone: string): Promise<LookupResult> {
+  const cleanRef = (ref ?? '').trim()
+  const digits = (phone ?? '').replace(/\D/g, '')
+  if (cleanRef.length < 4 || digits.length < 9) return { ok: false, error: 'invalid_request' }
+
+  const { data } = await admin
+    .from('bookings')
+    .select('booking_ref, status, requested_brand, requested_model, start_datetime, end_datetime, total_days, total_amount, booking_fee_paid, delivery_type, delivery_address, customer_phone, web_payload')
+    .eq('branch_id', branchId)
+    .eq('booking_ref', cleanRef)
+    .eq('source', 'web')
+    .maybeSingle()
+
+  // ต้องตรงทั้งเลขจอง + เบอร์ ไม่งั้นตอบ not_found เหมือนกันหมด (ไม่บอกใบ้ว่าเลขจองมีจริง)
+  if (!data || (data.customer_phone ?? '').replace(/\D/g, '') !== digits) {
+    return { ok: false, error: 'not_found' }
+  }
+
+  const st = String(data.status ?? '')
+  const status: BookingLookup['status'] =
+    st === 'confirmed' ? 'confirmed' : st === 'cancelled' ? 'cancelled' : st === 'completed' ? 'completed' : 'other'
+  const statusLabel =
+    status === 'confirmed' ? 'จองสำเร็จ — รอรับรถ'
+    : status === 'cancelled' ? 'ยกเลิกแล้ว'
+    : status === 'completed' ? 'รับรถแล้ว'
+    : 'อยู่ระหว่างดำเนินการ'
+  const deliveryFee = data.web_payload?.delivery?.fee != null ? Number(data.web_payload.delivery.fee) : null
+
+  return {
+    ok: true,
+    booking: {
+      ref: data.booking_ref,
+      status, statusLabel,
+      brand: data.requested_brand ?? null,
+      model: data.requested_model ?? null,
+      start: data.start_datetime,
+      end: data.end_datetime,
+      totalDays: Number(data.total_days ?? 0),
+      total: Number(data.total_amount ?? 0),
+      feePaid: Number(data.booking_fee_paid ?? 0),
+      deliveryType: data.delivery_type === 'offsite' ? 'offsite' : 'shop',
+      deliveryPlace: data.delivery_type === 'offsite' ? (data.delivery_address ?? null) : null,
+      deliveryFee,
+    },
+  }
+}
+
 // ── ตรวจสลิป (SlipOK) → แปลง hold เป็นใบจองจริง ──
 export type SlipResult =
   | { ok: true; booking_ref: string; booking_id?: string; already: boolean }

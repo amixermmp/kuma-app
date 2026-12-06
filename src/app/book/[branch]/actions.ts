@@ -6,6 +6,7 @@ import {
   searchAvailableForWeb,
   createWebHold,
   submitWebSlip,
+  lookupWebBooking,
   type HoldCustomer,
   type WebDeliveryInput,
 } from '@/lib/booking/service'
@@ -45,4 +46,10 @@ export async function confirmAction(input: {
 export async function slipAction(ref: string, slipBase64: string) {
   const admin = createAdminClient()
   return submitWebSlip(admin, ref, slipBase64)
+}
+
+// ตรวจสอบการจอง (ลูกค้าค้นด้วยเลขจอง + เบอร์)
+export async function lookupAction(branchId: string, ref: string, phone: string) {
+  const admin = createAdminClient()
+  return lookupWebBooking(admin, branchId, ref, phone)
 }

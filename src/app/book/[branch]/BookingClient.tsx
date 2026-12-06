@@ -136,8 +136,8 @@ function shopIcon(L: any) {
 }
 
 export default function BookingClient({
-  branchId, branchName, fee, qrImageUrl, fleet, delivery,
-}: { branchId: string; branchName: string; fee: number; promptpayReady: boolean; qrImageUrl?: string | null; fleet: FleetModel[]; delivery: WebDeliveryConfig }) {
+  branchId, branchName, fee, qrImageUrl, fleet, delivery, slug,
+}: { branchId: string; branchName: string; fee: number; promptpayReady: boolean; qrImageUrl?: string | null; fleet: FleetModel[]; delivery: WebDeliveryConfig; slug: string }) {
   const [step, setStep] = useState<Step>('search')
   const def = useRef(defaultRange())
   const [fromLocal, setFromLocal] = useState(def.current.from)
@@ -349,6 +349,7 @@ export default function BookingClient({
             <a href="#why">ทำไมเลือกเรา</a>
             <a href="#how">วิธีจอง</a>
             <a href="#contact">ติดต่อ</a>
+            <a href={`/book/${slug}/status`}>ตรวจสอบการจอง</a>
           </div>
           <a href="#book" className="knav-cta">จองเลย</a>
         </nav>
@@ -763,7 +764,13 @@ export default function BookingClient({
             💵 ค่าเช่าส่วนที่เหลือ (หักค่าจอง ฿{fee.toLocaleString()} แล้ว) จ่ายวันรับรถ<br />
             📞 มีคำถามทักแอดมินผ่าน LINE ได้เลยค่ะ
           </div>
-          <button className="btn" style={{ marginTop: 14, background: 'var(--border)', color: 'var(--text)' }} onClick={resetToSearch}>กลับหน้าแรก</button>
+          <div style={{ fontSize: 12, color: 'var(--text2)', marginTop: 14, lineHeight: 1.6 }}>
+            💡 เก็บเลขจองไว้ดูสถานะภายหลังได้ที่หน้า <b>“ตรวจสอบการจอง”</b> (กรอกเลขจอง + เบอร์โทร)
+          </div>
+          <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+            <a href={`/book/${slug}/status`} className="btn" style={{ flex: 1, background: 'var(--text)', color: '#fff', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>ดูสถานะการจอง</a>
+            <button className="btn" style={{ flex: 1, background: 'var(--border)', color: 'var(--text)' }} onClick={resetToSearch}>กลับหน้าแรก</button>
+          </div>
         </div>
       )}
     </div>
