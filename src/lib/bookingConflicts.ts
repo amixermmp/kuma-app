@@ -24,7 +24,7 @@ export async function getModelBikeAvailability(
 ): Promise<ModelAvailability> {
   const nowIso = new Date().toISOString()
 
-  const [{ data: candidatesRaw }, { data: modelBookings }, { data: specificBookings }, { data: rentals }, { data: monthlies }] = await Promise.all([
+  const [{ data: candidatesRaw }, { data: modelBookings }, { data: specificBookings }, { data: rentals }, { data: monthlies }, { data: holds }] = await Promise.all([
     supabase.from('bikes').select('id')
       .eq('branch_id', branchId).eq('brand', brand).eq('model', model)
       .not('status', 'in', `("${UNRENTABLE_STATUSES.join('","')}")`),
@@ -37,6 +37,8 @@ export async function getModelBikeAvailability(
       .gt('end_datetime', nowIso),
     supabase.from('rentals').select('bike_id, start_datetime, expected_end_datetime').in('status', ['active', 'extended']),
     supabase.from('monthly_rentals').select('bike_id').eq('status', 'active'),
+    // ล็อกจองออนไลน์ (hold ยังไม่หมดอายุ) — นับเป็นคันถูกจองแล้วเหมือนคิวที่เจาะจงคัน จะได้ไม่นับว่าว่าง
+    supabase.from('booking_holds').select('bike_id, start_datetime, end_datetime').gt('expires_at', nowIso),
   ])
 
   const candidates = (candidatesRaw ?? []).filter(b => b.id !== excludeBikeId)
@@ -67,6 +69,12 @@ export async function getModelBikeAvailability(
       const arr = claimed.get(sc.bike_id) ?? []
       arr.push({ start: new Date(sc.start_datetime).getTime(), end: new Date(sc.end_datetime).getTime() })
       claimed.set(sc.bike_id, arr)
+    }
+    for (const h of holds ?? []) {
+      if (!candidateIds.has(h.bike_id)) continue
+      const arr = claimed.get(h.bike_id) ?? []
+      arr.push({ start: new Date(h.start_datetime).getTime(), end: new Date(h.end_datetime).getTime() })
+      claimed.set(h.bike_id, arr)
     }
     const assigned = new Map<string, string>()
     const priority = [...reqs].sort((a, b) => a.start - b.start || a.created - b.created)

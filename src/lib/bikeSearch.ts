@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { getBusyBikeIds, getInProgressDraftBikeIds, BUFFER_MS } from '@/lib/availability'
+import { getBusyBikeIds, getInProgressDraftBikeIds, getActiveHoldBikeIds, BUFFER_MS } from '@/lib/availability'
 import { getModelBikeAvailability } from '@/lib/bookingConflicts'
 import { getBranchModelPricingMap, resolveBikeRateFromMap } from '@/lib/bikeCatalog'
 
@@ -33,9 +33,10 @@ export async function searchBikes(supabase: SupabaseClient<any, any, any>, allow
   const bufferEnd = new Date(new Date(to).getTime() + BUFFER_MS).toISOString()
 
   // รถไม่ว่างจากสัญญาเช่า — ตัวกลาง เดียวกับทุกจุดในระบบ (กันเกินกำหนดยังไม่คืนหลุดคิว)
-  const [busySet, draftHeldSet, { data: rentalConflicts }, { data: specificBookings }] = await Promise.all([
+  const [busySet, draftHeldSet, holdHeldSet, { data: rentalConflicts }, { data: specificBookings }] = await Promise.all([
     getBusyBikeIds(supabase, from, to),
     getInProgressDraftBikeIds(supabase),
+    getActiveHoldBikeIds(supabase, from, to),
     // รายละเอียดสัญญา — ใช้โชว์เหตุผลเท่านั้น ไม่ใช่ตัวตัดสินว่าว่างไหม (busySet ตัดสินแล้ว)
     supabase
       .from('rentals')
@@ -105,6 +106,10 @@ export async function searchBikes(supabase: SupabaseClient<any, any, any>, allow
     // กำลังทำสัญญาอยู่ (งานค้าง) — กักคิวไว้ ไม่ให้ขึ้นว่าง เช็คก่อนเพราะ busySet รวมคันพวกนี้ด้วยแล้ว
     if (draftHeldSet.has(bike.id) && !rentalDetail.has(bike.id)) {
       return { ...bike, available: false, conflict_type: 'in_progress', conflict_reason: '🛠️ กำลังทำสัญญาอยู่' }
+    }
+    // ลูกค้ากำลังจองออนไลน์คันนี้ (hold รอจ่ายค่าจอง) — กักไว้เช่นกัน
+    if (holdHeldSet.has(bike.id) && !rentalDetail.has(bike.id)) {
+      return { ...bike, available: false, conflict_type: 'held', conflict_reason: '🔒 มีลูกค้ากำลังจองออนไลน์' }
     }
     if (busySet.has(bike.id)) {
       const rental = rentalDetail.get(bike.id)

@@ -22,7 +22,7 @@ export async function getBusyBikeIds(supabase: SupabaseClient<any, any, any>, wi
   const DRAFT_TTL_MS = 10 * 60 * 1000
   const draftCutoff = new Date(Date.now() - DRAFT_TTL_MS).toISOString()
 
-  const [{ data: rentals }, { data: monthlies }, { data: drafts }] = await Promise.all([
+  const [{ data: rentals }, { data: monthlies }, { data: drafts }, { data: holds }] = await Promise.all([
     supabase.from('rentals')
       .select('bike_id, start_datetime, expected_end_datetime')
       .in('status', ['active', 'extended']),
@@ -32,6 +32,10 @@ export async function getBusyBikeIds(supabase: SupabaseClient<any, any, any>, wi
     supabase.from('contract_drafts')
       .select('bike_id')
       .gt('last_active_at', draftCutoff),
+    // ล็อกรถจองออนไลน์ (ลูกค้ากดยืนยันจอง รอจ่ายค่าจอง) — กักคิวเหมือนงานค้าง แต่ผูกช่วงเวลา
+    supabase.from('booking_holds')
+      .select('bike_id, start_datetime, end_datetime')
+      .gt('expires_at', nowIso),
   ])
 
   const busy = new Set<string>()
@@ -42,6 +46,9 @@ export async function getBusyBikeIds(supabase: SupabaseClient<any, any, any>, wi
   }
   for (const m of monthlies ?? []) busy.add(m.bike_id)
   for (const d of drafts ?? []) busy.add(d.bike_id)
+  for (const h of holds ?? []) {
+    if (h.start_datetime < bufferEnd && h.end_datetime > bufferStart) busy.add(h.bike_id)
+  }
   return busy
 }
 
@@ -51,6 +58,21 @@ export async function getInProgressDraftBikeIds(supabase: SupabaseClient<any, an
   const draftCutoff = new Date(Date.now() - 10 * 60 * 1000).toISOString()
   const { data } = await supabase.from('contract_drafts').select('bike_id').gt('last_active_at', draftCutoff)
   return new Set((data ?? []).map(d => d.bike_id))
+}
+
+// รถที่ถูกล็อกจากการจองออนไลน์ (hold ยังไม่หมดอายุ) ที่ช่วงเวลาทับ [from, to] — โชว์เหตุผล "กำลังจองออนไลน์"
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function getActiveHoldBikeIds(supabase: SupabaseClient<any, any, any>, fromIso: string, toIso: string): Promise<Set<string>> {
+  const bufferStart = new Date(new Date(fromIso).getTime() - BUFFER_MS).toISOString()
+  const bufferEnd = new Date(new Date(toIso).getTime() + BUFFER_MS).toISOString()
+  const { data } = await supabase.from('booking_holds')
+    .select('bike_id, start_datetime, end_datetime')
+    .gt('expires_at', new Date().toISOString())
+  const held = new Set<string>()
+  for (const h of data ?? []) {
+    if (h.start_datetime < bufferEnd && h.end_datetime > bufferStart) held.add(h.bike_id)
+  }
+  return held
 }
 
 // สถานะรถที่ห้ามปล่อยเช่า/จองเสมอ

@@ -63,6 +63,21 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'รถคันนี้ยังมีสัญญาค้างอยู่ (ยังไม่ได้กดจบสัญญา) — ปิดสัญญาเดิมก่อนจึงจะส่งรถได้' }, { status: 409 })
   }
 
+  // Guard: กันส่งรถทับลูกค้าที่กำลังจองออนไลน์คันนี้อยู่ (hold ยังไม่หมดอายุ + ช่วงเวลาทับ) — Fast lane ข้ามได้
+  if (!overrideBookingConflict) {
+    const { data: activeHold } = await supabase
+      .from('booking_holds')
+      .select('id')
+      .eq('bike_id', bikeId)
+      .gt('expires_at', new Date().toISOString())
+      .lt('start_datetime', new Date(endDatetime).toISOString())
+      .gt('end_datetime', new Date(startDatetime).toISOString())
+      .limit(1).maybeSingle()
+    if (activeHold) {
+      return NextResponse.json({ error: 'รถคันนี้มีลูกค้ากำลังจองออนไลน์อยู่ (ล็อกไว้ชั่วคราว) — รอสักครู่ หรือใช้ Fast lane เพื่อยืนยันทำต่อ' }, { status: 409 })
+    }
+  }
+
   // กันส่งรถทับคิวจองของลูกค้าคนอื่นแบบไม่รู้ตัว (ไม่นับคิวที่กำลังจะปิดจากการส่งรถครั้งนี้เอง)
   let conflictQuery = supabase
     .from('bookings')
