@@ -24,7 +24,8 @@ export async function searchAction(branchId: string, from: string, to: string) {
 // ยืนยันจอง → กักรถ + ร่างใบจอง + คืน QR/เลขจอง
 export async function confirmAction(input: {
   branchId: string
-  bikeId: string
+  brand: string
+  model: string
   from: string
   to: string
   customer: HoldCustomer

@@ -30,5 +30,5 @@ export async function GET(request: Request) {
 
   const r = await searchAvailableForWeb(admin, branchId, from, to)
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: 400 })
-  return NextResponse.json({ available: r.bikes, days: r.days })
+  return NextResponse.json({ models: r.models, days: r.days })
 }

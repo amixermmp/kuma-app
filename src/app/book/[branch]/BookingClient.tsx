@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { bangkokToUTC, utcToBangkokLocal } from '@/lib/time'
 import { searchAction, confirmAction, slipAction } from './actions'
-import type { WebBike } from '@/lib/booking/service'
+import type { WebModel } from '@/lib/booking/service'
 
 type Step = 'search' | 'select' | 'form' | 'pay' | 'done'
 
@@ -80,8 +80,8 @@ export default function BookingClient({
   const [toISO, setToISO] = useState('')
   const [days, setDays] = useState(1)
 
-  const [bikes, setBikes] = useState<WebBike[]>([])
-  const [selected, setSelected] = useState<WebBike | null>(null)
+  const [models, setModels] = useState<WebModel[]>([])
+  const [selected, setSelected] = useState<WebModel | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
 
@@ -96,19 +96,22 @@ export default function BookingClient({
   const [slipPreview, setSlipPreview] = useState('')
   const [result, setResult] = useState<DoneResult | null>(null)
 
-  // นับถอยหลัง hold 10 นาที
+  // นับถอยหลัง hold 10 นาที (ปล่อยให้ติดลบได้ เพื่อเผื่อเวลา grace หลังหมดเวลา)
   useEffect(() => {
     if (step !== 'pay' || !hold) return
     const tick = () => {
-      const left = Math.max(0, Math.floor((new Date(hold.expires_at).getTime() - Date.now()) / 1000))
-      setSecsLeft(left)
+      setSecsLeft(Math.floor((new Date(hold.expires_at).getTime() - Date.now()) / 1000))
     }
     tick()
     const id = setInterval(tick, 1000)
     return () => clearInterval(id)
   }, [step, hold])
 
-  const expired = step === 'pay' && secsLeft <= 0
+  // เผื่อเวลาอีก 2 นาทีหลังนับถึง 0 ให้ยังแนบสลิปได้ (กันเคสจ่ายแล้วแนบไม่ทัน — เซิร์ฟเวอร์ตัดสินจริงอีกที
+  // ถ้าคันยังไม่โดนแย่งก็ยังจองได้) เกินจากนั้นค่อยปิดจริง
+  const GRACE_SECS = 120
+  const timeUp = step === 'pay' && secsLeft <= 0          // หมดเวลาหลัก (เริ่มเตือนสีแดง)
+  const graceOver = step === 'pay' && secsLeft <= -GRACE_SECS // เลย grace แล้ว → ปิดจริง
 
   function resetToSearch() {
     setStep('search'); setHold(null); setSelected(null); setSlipB64(''); setSlipPreview(''); setResult(null); setErr('')
@@ -130,7 +133,7 @@ export default function BookingClient({
         : res.error === 'booking_disabled' ? 'ขณะนี้ยังไม่เปิดให้จองออนไลน์ค่ะ' : 'ช่วงเวลาไม่ถูกต้องค่ะ')
       return
     }
-    setBikes(res.bikes); setFromISO(f); setToISO(t); setDays(res.days); setStep('select')
+    setModels(res.models); setFromISO(f); setToISO(t); setDays(res.days); setStep('select')
   }
 
   async function doConfirm() {
@@ -140,12 +143,12 @@ export default function BookingClient({
     if (phone.replace(/\D/g, '').length < 9) { setErr('กรุณากรอกเบอร์โทรให้ถูกต้องค่ะ'); return }
     setBusy(true)
     const res = await confirmAction({
-      branchId, bikeId: selected.id, from: fromISO, to: toISO,
+      branchId, brand: selected.brand, model: selected.model, from: fromISO, to: toISO,
       customer: { name, phone, province, note },
     })
     setBusy(false)
     if (!res.ok) {
-      if (res.error === 'BIKE_TAKEN') { setErr('ขออภัยค่ะ รถคันนี้เพิ่งถูกจองไป กรุณาเลือกคันใหม่'); setStep('select'); setSelected(null); return }
+      if (res.error === 'MODEL_FULL' || res.error === 'BIKE_TAKEN') { setErr('ขออภัยค่ะ รุ่นนี้เพิ่งเต็มพอดี กรุณาเลือกรุ่นอื่น'); setStep('select'); setSelected(null); return }
       if (res.error === 'promptpay_not_set') { setErr('ร้านยังไม่ได้ตั้งค่าการรับเงิน กรุณาติดต่อแอดมินค่ะ'); return }
       if (res.error === 'booking_disabled') { setErr('ขณะนี้ยังไม่เปิดให้จองออนไลน์ค่ะ'); return }
       setErr('ยืนยันจองไม่สำเร็จ กรุณาลองใหม่อีกครั้งค่ะ'); return
@@ -213,7 +216,7 @@ export default function BookingClient({
         </div>
       )}
 
-      {/* ── 2. เลือกรถ ── */}
+      {/* ── 2. เลือกรุ่น ── */}
       {step === 'select' && (
         <>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '12px 12px 0' }}>
@@ -222,27 +225,27 @@ export default function BookingClient({
               {fmtDt(fromISO)} → {fmtDt(toISO)} · {days} วัน
             </div>
           </div>
-          {bikes.length === 0 ? (
+          {models.length === 0 ? (
             <div className="card" style={{ textAlign: 'center', color: 'var(--gray)' }}>
               ไม่มีรถว่างในช่วงเวลานี้ 😢<br />ลองเปลี่ยนวัน หรือติดต่อแอดมินผ่าน LINE ค่ะ
             </div>
           ) : (
             <div style={{ padding: '4px 0' }}>
-              {bikes.map(b => (
-                <button key={b.id} onClick={() => { setSelected(b); setStep('form'); setErr('') }}
+              {models.map(m => (
+                <button key={`${m.brand}__${m.model}`} onClick={() => { setSelected(m); setStep('form'); setErr('') }}
                   style={{ display: 'block', width: 'calc(100% - 24px)', margin: '12px', textAlign: 'left', background: '#fff', border: '1px solid var(--border)', borderRadius: 12, padding: 14, cursor: 'pointer' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                     <div>
-                      <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text)' }}>{b.brand} {b.model}</div>
-                      <div style={{ fontSize: 12, color: 'var(--gray)', marginTop: 2 }}>
-                        {[b.color, b.year ? `ปี ${b.year}` : null].filter(Boolean).join(' · ')}
+                      <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text)' }}>{m.brand} {m.model}</div>
+                      <div style={{ fontSize: 12, color: 'var(--green)', marginTop: 2, fontWeight: 600 }}>
+                        ว่าง {m.availableCount} คัน
                       </div>
                     </div>
-                    {b.promo_applied && <span className="badge badge-green">ราคาโปร</span>}
+                    {m.promo_applied && <span className="badge badge-green">ราคาโปร</span>}
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 10, borderTop: '1px solid var(--border)', paddingTop: 10 }}>
-                    <span style={{ fontSize: 12, color: 'var(--gray)' }}>฿{b.daily_rate.toLocaleString()}/วัน × {b.days} วัน</span>
-                    <span style={{ fontSize: 18, fontWeight: 800, color: 'var(--red)' }}>฿{b.total.toLocaleString()}</span>
+                    <span style={{ fontSize: 12, color: 'var(--gray)' }}>฿{m.daily_rate.toLocaleString()}/วัน × {m.days} วัน</span>
+                    <span style={{ fontSize: 18, fontWeight: 800, color: 'var(--red)' }}>฿{m.total.toLocaleString()}</span>
                   </div>
                 </button>
               ))}
@@ -259,7 +262,7 @@ export default function BookingClient({
             <div style={{ fontSize: 13, color: 'var(--text2)' }}>กรอกข้อมูลผู้เช่า</div>
           </div>
           <div className="card">
-            <div className="info-row"><span className="info-key">รถ</span><span className="info-val">{selected.brand} {selected.model}</span></div>
+            <div className="info-row"><span className="info-key">รุ่น</span><span className="info-val">{selected.brand} {selected.model}</span></div>
             <div className="info-row"><span className="info-key">รับ–คืน</span><span className="info-val" style={{ fontSize: 12 }}>{fmtDt(fromISO)}<br />→ {fmtDt(toISO)}</span></div>
             <div className="info-row"><span className="info-key">ค่าเช่า ({days} วัน)</span><span className="info-val">฿{selected.total.toLocaleString()}</span></div>
             <div className="info-row"><span className="info-key">ค่าจองวันนี้</span><span className="info-val" style={{ color: 'var(--red)' }}>฿{fee.toLocaleString()}</span></div>
@@ -295,11 +298,11 @@ export default function BookingClient({
       {step === 'pay' && hold && (
         <div className="card">
           <div className="card-title">จ่ายค่าจอง · เลขจอง {hold.ref}</div>
-          {expired ? (
+          {graceOver ? (
             <div style={{ textAlign: 'center', padding: '12px 0' }}>
               <div style={{ fontSize: 40 }}>⏰</div>
               <div style={{ fontSize: 15, fontWeight: 700, margin: '8px 0' }}>หมดเวลากักรถแล้ว</div>
-              <div style={{ fontSize: 13, color: 'var(--gray)', marginBottom: 16 }}>รถถูกปล่อยคืนให้คนอื่นแล้ว กรุณาเริ่มจองใหม่ค่ะ</div>
+              <div style={{ fontSize: 13, color: 'var(--gray)', marginBottom: 16 }}>รถถูกปล่อยคืนให้คนอื่นแล้ว กรุณาเริ่มจองใหม่ค่ะ<br />ถ้าพี่โอนเงินไปแล้ว ทักแอดมินผ่าน LINE เพื่อจองใหม่/คืนเงินได้เลยค่ะ</div>
               <button className="btn btn-primary" onClick={resetToSearch}>เริ่มจองใหม่</button>
             </div>
           ) : (
@@ -307,8 +310,19 @@ export default function BookingClient({
               <div style={{ textAlign: 'center', marginBottom: 8 }}>
                 <div style={{ fontSize: 13, color: 'var(--text2)' }}>สแกนจ่ายค่าจอง</div>
                 <div style={{ fontSize: 28, fontWeight: 800, color: 'var(--red)', margin: '2px 0' }}>฿{hold.fee.toLocaleString()}</div>
-                <div style={{ display: 'inline-block', background: 'var(--amber-lt)', color: '#92400e', fontWeight: 700, fontSize: 13, padding: '4px 12px', borderRadius: 20 }}>
-                  เหลือเวลา {Math.floor(secsLeft / 60)}:{String(secsLeft % 60).padStart(2, '0')} นาที
+                {timeUp ? (
+                  <div style={{ display: 'inline-block', background: 'var(--danger-lt)', color: '#991b1b', fontWeight: 700, fontSize: 13, padding: '4px 12px', borderRadius: 20 }}>
+                    ⚠️ เลยเวลาแล้ว — รีบแนบสลิปเดี๋ยวนี้ค่ะ
+                  </div>
+                ) : (
+                  <div style={{ display: 'inline-block', background: 'var(--amber-lt)', color: '#92400e', fontWeight: 700, fontSize: 13, padding: '4px 12px', borderRadius: 20 }}>
+                    ⏳ โอน + แนบสลิปภายใน {Math.floor(secsLeft / 60)}:{String(secsLeft % 60).padStart(2, '0')} นาที
+                  </div>
+                )}
+                <div style={{ fontSize: 11, color: timeUp ? '#991b1b' : 'var(--gray)', marginTop: 6, lineHeight: 1.5 }}>
+                  {timeUp
+                    ? 'ถ้าแนบไม่ทันและรถถูกจองไป ทีมงานจะติดต่อคืนค่าจองให้ค่ะ'
+                    : 'ต้องโอนและแนบสลิปให้ผ่านภายในเวลานี้ ไม่งั้นรถจะถูกปล่อยให้คนอื่น'}
                 </div>
               </div>
               <div style={{ textAlign: 'center' }}>
@@ -362,6 +376,7 @@ export default function BookingClient({
           </div>
           <div style={{ textAlign: 'left', background: 'var(--green-lt)', borderRadius: 10, padding: 14, fontSize: 13, lineHeight: 1.7, color: '#166534' }}>
             📍 รับรถที่ร้าน สาขา{branchName}<br />
+            🛵 ทางร้านจัดรถรุ่นที่จองให้ในวันรับรถค่ะ<br />
             🪪 นำ <b>บัตรประชาชน + ใบขับขี่</b> ตัวจริงมาด้วย<br />
             💵 ค่าเช่าส่วนที่เหลือ (หักค่าจอง ฿{fee.toLocaleString()} แล้ว) จ่ายวันรับรถ<br />
             📞 มีคำถามทักแอดมินผ่าน LINE ได้เลยค่ะ

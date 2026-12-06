@@ -12,7 +12,7 @@ export async function POST(request: Request) {
   if (denied) return denied
 
   const body = await request.json().catch(() => null)
-  if (!body || !isUuid(body.branch_id) || !isUuid(body.bike_id)) {
+  if (!body || !isUuid(body.branch_id) || typeof body.brand !== 'string' || typeof body.model !== 'string') {
     return NextResponse.json({ error: 'invalid_request' }, { status: 400 })
   }
   const c = body.customer ?? {}
@@ -20,7 +20,8 @@ export async function POST(request: Request) {
   const admin = createAdminClient()
   const r = await createWebHold(admin, {
     branchId: body.branch_id,
-    bikeId: body.bike_id,
+    brand: body.brand,
+    model: body.model,
     from: body.from,
     to: body.to,
     customer: c,

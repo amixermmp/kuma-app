@@ -34,6 +34,19 @@ export type WebBike = {
   promo_applied: boolean
 }
 
+// จองระดับ "รุ่น" (ลูกค้าเห็นแค่รุ่น ไม่เจาะจงคัน — พนักงานกำหนดคันจริงตอนส่งรถ)
+// freeBikeIds = คันว่างจริงของรุ่นในช่วงนี้ (ใช้ตอน hold แอบหยิบมาล็อก 1 คันด้วยแกน atomic เดิม)
+export type WebModel = {
+  brand: string
+  model: string
+  daily_rate: number
+  days: number
+  total: number
+  promo_applied: boolean
+  availableCount: number
+  freeBikeIds: string[]
+}
+
 // เลขใบจอง รูปแบบเดียวกับฝั่งพนักงาน (KMyymmdd-xxxx)
 function genRef() {
   const d = new Date()
@@ -64,8 +77,9 @@ export async function resolveWebBranch(admin: Admin, slug: string): Promise<WebB
 }
 
 // ── ค้นรถว่าง + คิดราคาตามช่วงเวลา (ใช้ตัวคิดเงินตัวเดียวกับหน้าส่งรถ) ──
+// คืนผลเป็น "รุ่น" (จัดกลุ่มจากคันว่าง): ลูกค้าเลือกรุ่น ราคา=คันถูกสุดในรุ่น, availableCount=จำนวนคันว่างจริง
 export type SearchResult =
-  | { ok: true; bikes: WebBike[]; days: number }
+  | { ok: true; models: WebModel[]; days: number }
   | { ok: false; error: 'invalid_dates' | 'too_long' | 'booking_disabled' }
 
 export async function searchAvailableForWeb(admin: Admin, branchId: string, from: string, to: string): Promise<SearchResult> {
@@ -76,7 +90,7 @@ export async function searchAvailableForWeb(admin: Admin, branchId: string, from
   if (days > MAX_WEB_DAYS) return { ok: false, error: 'too_long' }
 
   const { bikes } = await searchBikes(admin, [branchId], from, to)
-  const result: WebBike[] = bikes
+  const units: WebBike[] = bikes
     .filter(b => b.available)
     .map(b => {
       const mcr = b.monthly_rate ?? b.daily_rate * 30
@@ -93,7 +107,26 @@ export async function searchAvailableForWeb(admin: Admin, branchId: string, from
         promo_applied: !q.isLong && !!q.shortResult && q.shortResult.calcDays < days,
       }
     })
-  return { ok: true, bikes: result, days }
+
+  // จัดกลุ่มตามรุ่น (brand+model) — ราคาตัวแทน = คันถูกสุด, เก็บ id คันว่างทุกคันไว้หยิบตอน hold
+  const groups = new Map<string, WebModel>()
+  for (const u of units) {
+    const key = `${u.brand}__${u.model}`
+    const g = groups.get(key)
+    if (!g) {
+      groups.set(key, {
+        brand: u.brand, model: u.model,
+        daily_rate: u.daily_rate, days, total: u.total, promo_applied: u.promo_applied,
+        availableCount: 1, freeBikeIds: [u.id],
+      })
+    } else {
+      g.availableCount += 1
+      g.freeBikeIds.push(u.id)
+      if (u.total < g.total) { g.total = u.total; g.daily_rate = u.daily_rate; g.promo_applied = u.promo_applied }
+    }
+  }
+  const models = Array.from(groups.values()).sort((a, b) => a.total - b.total)
+  return { ok: true, models, days }
 }
 
 // ── ยืนยันจอง: เช็กว่างครั้งสุดท้าย + กักรถ 10 นาที + เก็บร่างใบจอง (atomic) → คืน QR + เลขจอง ──
@@ -104,7 +137,8 @@ export type CreateHoldResult =
 
 export async function createWebHold(admin: Admin, p: {
   branchId: string
-  bikeId: string
+  brand: string
+  model: string
   from: string
   to: string
   customer: HoldCustomer
@@ -115,6 +149,7 @@ export async function createWebHold(admin: Admin, p: {
   if (isNaN(Date.parse(p.from)) || isNaN(Date.parse(p.to)) || Date.parse(p.from) >= Date.parse(p.to)) {
     return { ok: false, status: 400, error: 'invalid_dates' }
   }
+  if (!p.brand || !p.model) return { ok: false, status: 400, error: 'invalid_request' }
   if (!p.customer?.name || p.customer.name.trim().length < 2 ||
       !p.customer?.phone || p.customer.phone.replace(/\D/g, '').length < 9) {
     return { ok: false, status: 400, error: 'invalid_customer' }
@@ -134,9 +169,10 @@ export async function createWebHold(admin: Admin, p: {
   // เช็กว่างครั้งสุดท้าย + ดึงราคา/รุ่นที่ผ่านตัวค้นหา (resolved rate ตรงกับที่โชว์ลูกค้า)
   const search = await searchAvailableForWeb(admin, p.branchId, p.from, p.to)
   if (!search.ok) return { ok: false, status: 400, error: search.error }
-  const bike = search.bikes.find(b => b.id === p.bikeId)
-  if (!bike) return { ok: false, status: 409, error: 'BIKE_TAKEN' }
+  const group = search.models.find(m => m.brand === p.brand && m.model === p.model)
+  if (!group || group.freeBikeIds.length === 0) return { ok: false, status: 409, error: 'MODEL_FULL' }
 
+  // ใบจองสุดท้ายเป็นระดับ "รุ่น" (ไม่ผูกคัน) — เก็บรุ่น+ราคาไว้ให้พนักงานกำหนดคันจริงตอนส่งรถ
   const payload = {
     customer: {
       name: p.customer.name.trim(),
@@ -147,46 +183,53 @@ export async function createWebHold(admin: Admin, p: {
       license_url: null,
       note: p.customer.note ? String(p.customer.note).slice(0, 500) : null,
     },
-    bike: { brand: bike.brand, model: bike.model },
+    bike: { brand: group.brand, model: group.model },
     quote: {
       rate_type: 'daily',
-      daily_rate: bike.daily_rate,
+      daily_rate: group.daily_rate,
       monthly_rate: null,
-      total_days: bike.days,
-      total_amount: bike.total,
+      total_days: group.days,
+      total_amount: group.total,
     },
     lang: p.lang || 'th',
     booking_fee: fee,
   }
 
-  for (let attempt = 0; attempt < 6; attempt++) {
-    const ref = genRef()
-    const { data, error } = await admin.rpc('create_booking_hold', {
-      p_bike_id: p.bikeId,
-      p_from: new Date(p.from).toISOString(),
-      p_to: new Date(p.to).toISOString(),
-      p_ttl_minutes: HOLD_TTL_MINUTES,
-      p_ref: ref,
-      p_payload: payload,
-      p_line_user_id: p.lineUserId ?? null,
-    })
-    if (error) {
-      if (error.code === '23505') continue // ref ซ้ำ สุ่มใหม่
-      console.error('[booking/service] create_booking_hold error:', JSON.stringify(error))
-      return { ok: false, status: 500, error: 'confirm_failed' }
-    }
-    if (!data?.ok) return { ok: false, status: 409, error: data?.error ?? 'BIKE_TAKEN' }
-    return {
-      ok: true,
-      ref,
-      hold_id: data.hold_id,
-      expires_at: data.expires_at,
-      fee,
-      // ถ้าสาขาตั้งรูป QR ไว้ (เช่น KShop) ใช้รูปนั้น; ไม่งั้นสร้าง QR พร้อมเพย์ระบุยอดอัตโนมัติ
-      qr_url: settings.web_qr_url || `${p.origin}/api/line/qr?branch=${p.branchId}&amount=${fee}`,
+  // แอบหยิบคันว่าง 1 คันในรุ่นมาล็อกด้วยแกน atomic เดิม (FOR UPDATE บนคัน) — ล็อกชั่วคราวช่วงจ่ายเงิน
+  // ถ้าคันนั้นโดนแย่งจังหวะนั้น วนไปคันถัดไปในรุ่น; ใบจองจริงจะไม่ผูกคันนี้ (แปลงเป็นระดับรุ่น)
+  const pFrom = new Date(p.from).toISOString()
+  const pTo = new Date(p.to).toISOString()
+  for (const bikeId of group.freeBikeIds) {
+    for (let refAttempt = 0; refAttempt < 4; refAttempt++) {
+      const ref = genRef()
+      const { data, error } = await admin.rpc('create_booking_hold', {
+        p_bike_id: bikeId,
+        p_from: pFrom,
+        p_to: pTo,
+        p_ttl_minutes: HOLD_TTL_MINUTES,
+        p_ref: ref,
+        p_payload: payload,
+        p_line_user_id: p.lineUserId ?? null,
+      })
+      if (error) {
+        if (error.code === '23505') continue // ref ซ้ำ สุ่มใหม่ (คันเดิม)
+        console.error('[booking/service] create_booking_hold error:', JSON.stringify(error))
+        return { ok: false, status: 500, error: 'confirm_failed' }
+      }
+      if (!data?.ok) break // คันนี้ถูกแย่ง/ไม่ว่าง → ลองคันถัดไปในรุ่น
+      return {
+        ok: true,
+        ref,
+        hold_id: data.hold_id,
+        expires_at: data.expires_at,
+        fee,
+        // ถ้าสาขาตั้งรูป QR ไว้ (เช่น KShop) ใช้รูปนั้น; ไม่งั้นสร้าง QR พร้อมเพย์ระบุยอดอัตโนมัติ
+        qr_url: settings.web_qr_url || `${p.origin}/api/line/qr?branch=${p.branchId}&amount=${fee}`,
+      }
     }
   }
-  return { ok: false, status: 500, error: 'confirm_failed' }
+  // ทุกคันในรุ่นถูกแย่งหมดจังหวะนี้
+  return { ok: false, status: 409, error: 'MODEL_FULL' }
 }
 
 // ── ตรวจสลิป (SlipOK) → แปลง hold เป็นใบจองจริง ──
@@ -258,7 +301,7 @@ export async function submitWebSlip(admin: Admin, ref: string, slipBase64: strin
     }
   }
 
-  const { data: conv, error: convErr } = await admin.rpc('convert_hold_to_booking', {
+  const { data: conv, error: convErr } = await admin.rpc('convert_hold_to_model_booking', {
     p_ref: ref,
     p_trans_ref: slip.transRef,
     p_fee: fee,
