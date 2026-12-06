@@ -17,14 +17,21 @@ export async function getBusyBikeIds(supabase: SupabaseClient<any, any, any>, wi
   const bufferStart = new Date(new Date(windowStartIso).getTime() - BUFFER_MS).toISOString()
   const bufferEnd = new Date(new Date(windowEndIso).getTime() + BUFFER_MS).toISOString()
   const nowIso = new Date().toISOString()
+  // งานค้างทำสัญญา (พนักงานกำลังเปิดฟอร์มทำสัญญาคันนี้ ยังไม่กดส่ง) ถือว่า "ไม่ว่าง" ด้วย — กักคิวไม่ให้
+  // โผล่ว่างที่อื่น (ค้นหา/จ่ายงาน/เว็บ) กันจองแทรกคันที่กำลังทำ · เอาเฉพาะที่ยังไม่หมดอายุ (นิ่ง < 10 นาที)
+  const DRAFT_TTL_MS = 10 * 60 * 1000
+  const draftCutoff = new Date(Date.now() - DRAFT_TTL_MS).toISOString()
 
-  const [{ data: rentals }, { data: monthlies }] = await Promise.all([
+  const [{ data: rentals }, { data: monthlies }, { data: drafts }] = await Promise.all([
     supabase.from('rentals')
       .select('bike_id, start_datetime, expected_end_datetime')
       .in('status', ['active', 'extended']),
     supabase.from('monthly_rentals')
       .select('bike_id')
       .eq('status', 'active'),
+    supabase.from('contract_drafts')
+      .select('bike_id')
+      .gt('last_active_at', draftCutoff),
   ])
 
   const busy = new Set<string>()
@@ -34,7 +41,16 @@ export async function getBusyBikeIds(supabase: SupabaseClient<any, any, any>, wi
     if (overdue || overlaps) busy.add(r.bike_id)
   }
   for (const m of monthlies ?? []) busy.add(m.bike_id)
+  for (const d of drafts ?? []) busy.add(d.bike_id)
   return busy
+}
+
+// รถที่มีงานค้างทำสัญญาอยู่ตอนนี้ (นิ่ง < 10 นาที) — ใช้โชว์เหตุผล "กำลังทำสัญญาอยู่" แยกจากเช่า/จอง
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function getInProgressDraftBikeIds(supabase: SupabaseClient<any, any, any>): Promise<Set<string>> {
+  const draftCutoff = new Date(Date.now() - 10 * 60 * 1000).toISOString()
+  const { data } = await supabase.from('contract_drafts').select('bike_id').gt('last_active_at', draftCutoff)
+  return new Set((data ?? []).map(d => d.bike_id))
 }
 
 // สถานะรถที่ห้ามปล่อยเช่า/จองเสมอ
