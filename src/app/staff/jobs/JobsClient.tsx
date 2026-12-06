@@ -4,6 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Pin } from 'lucide-react'
 import { JobCard, fmtDate, fmtTime, hoursUntil, isTodayBkk, bikeColorHex } from '@/components/staff/JobCard'
+import CancelReasonModal, { CancelReason } from '@/components/staff/CancelReasonModal'
 import { routineDueReasons } from '@/lib/routineStatus'
 import { CYCLE_LENGTH, gearDueThisChange } from '@/lib/routineCycle'
 
@@ -114,6 +115,7 @@ export default function JobsClient({
   const [search, setSearch] = useState('')
   const [cancelledIds, setCancelledIds] = useState<Set<string>>(new Set())
   const [cancelling, setCancelling] = useState<string | null>(null)
+  const [cancelTarget, setCancelTarget] = useState<string | null>(null)
   const [lockOverrides, setLockOverrides] = useState<Record<string, boolean>>({}) // bikeId -> isLocked
   const [lockLoadingId, setLockLoadingId] = useState<string | null>(null)
 
@@ -141,16 +143,18 @@ export default function JobsClient({
   const allMonthlyRentals = allMonthlyRentalsRaw.filter(matchesSearch)
   const brokenBookings = brokenBookingsRaw.filter(matchesSearch)
 
-  const handleCancel = async (bookingId: string) => {
-    if (!window.confirm('ยืนยันยกเลิกการจองนี้?')) return
+  const handleCancel = async (reason: CancelReason, note: string) => {
+    const bookingId = cancelTarget
+    if (!bookingId) return
     setCancelling(bookingId)
     try {
       await fetch('/api/staff/booking/cancel', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ bookingId }),
+        body: JSON.stringify({ bookingId, reason, note }),
       })
       setCancelledIds(prev => { const s = new Set(prev); s.add(bookingId); return s })
+      setCancelTarget(null)
     } finally {
       setCancelling(null)
     }
@@ -466,7 +470,7 @@ export default function JobsClient({
                     href={`/staff/assign/${b.id}`} btnColor="#111827"
                     editHref={`/staff/booking/edit/${b.id}`}
                     cardHref={bike?.id ? `/staff/bikes/${bike.id}/menu` : undefined}
-                    onCancel={() => handleCancel(b.id)}
+                    onCancel={() => setCancelTarget(b.id)}
                     cancelDisabled={cancelling === b.id}
                   />
                 )
@@ -501,7 +505,7 @@ export default function JobsClient({
                     statusBg={bike ? '#f1f5f9' : '#fffbeb'} statusColor={bike ? '#111827' : '#d97706'}
                     href={`/staff/assign/${b.id}`} btnColor="#111827"
                     cardHref={bike?.id ? `/staff/bikes/${bike.id}/menu` : undefined}
-                    onCancel={() => handleCancel(b.id)}
+                    onCancel={() => setCancelTarget(b.id)}
                     cancelDisabled={cancelling === b.id}
                   />
                 )
@@ -533,7 +537,7 @@ export default function JobsClient({
                     href={`/staff/assign/${b.id}`} btnColor="#111827"
                     editHref={`/staff/booking/edit/${b.id}`}
                     cardHref={bike?.id ? `/staff/bikes/${bike.id}/menu` : undefined}
-                    onCancel={() => handleCancel(b.id)}
+                    onCancel={() => setCancelTarget(b.id)}
                     cancelDisabled={cancelling === b.id}
                   />
                 )
@@ -814,6 +818,14 @@ export default function JobsClient({
         )}
 
       </div>
+
+      <CancelReasonModal
+        key={cancelTarget ?? 'closed'}
+        open={!!cancelTarget}
+        busy={!!cancelling}
+        onConfirm={handleCancel}
+        onClose={() => setCancelTarget(null)}
+      />
     </div>
   )
 }

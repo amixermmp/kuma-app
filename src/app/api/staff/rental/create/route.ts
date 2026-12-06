@@ -195,7 +195,7 @@ export async function POST(request: NextRequest) {
   // Fast lane override มาแล้วเท่านั้นถึงมาถึงจุดนี้ได้) จะไม่ถูกยกเลิก ปล่อยให้ยัง confirmed อยู่
   // ระบบคิวมีปัญหาจะจับได้เองว่าชนกับสัญญานี้ ให้ staff ไปจัดการต่อ (โทร/หารถแทน) แทนที่จะหายไปเงียบๆ
   if (excludeBookingId) {
-    await supabase.from('bookings').update({ status: 'cancelled' }).eq('id', excludeBookingId)
+    await supabase.from('bookings').update({ status: 'completed' }).eq('id', excludeBookingId).eq('status', 'confirmed')
   }
   if (conflict && overrideBookingConflict) {
     await supabase.from('rentals').update({ fast_lane: true }).eq('id', rental.id)

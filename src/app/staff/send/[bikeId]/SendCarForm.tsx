@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useEffect, useRef } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import PhotoUpload from '@/components/PhotoUpload'
 import SignaturePad from '@/components/SignaturePad'
 import { calcShortPrice, calcLongPrice, calendarDays, calcExcessHours, calcOvertimeCharge } from '@/lib/pricing'
@@ -285,6 +286,7 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
   const [showWhatsapp, setShowWhatsapp] = useState(false)
 
   // Load saved draft once (skip if from booking flow)
+  const router = useRouter()
   const [draft] = useState<DraftData | null>(() => prefillBooking ? null : getDraft(`send_draft_${bike.id}`))
 
   // ── Customer ──────────────────────────────────────────────────────────────
@@ -889,15 +891,10 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
         setCreatedRentalId(data.rentalId ?? data.id ?? null)
         setCreatedPaymentId(data.paymentId ?? null)
         setFastLaneConflictId(fastLaneConflictId)
-        // Close the source booking if came from assign flow
-        if (prefillBooking?.id) {
-          await fetch('/api/staff/booking/close', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ bookingId: prefillBooking.id }),
-          }).catch(() => {/* non-critical */})
-        }
+        // คิวจองถูกปิดเป็น completed ฝั่ง server (rental/create) แล้ว — ไม่ต้องยิง booking/close ซ้ำ
       }
+      // ล้าง client router cache ให้คิวจอง/งานค้างสดเมื่อย้อนกลับไป (กันคิวที่ส่งไปแล้วโผล่ค้าง)
+      router.refresh()
     } catch {
       setError('เกิดข้อผิดพลาด ลองอีกครั้ง')
     } finally {

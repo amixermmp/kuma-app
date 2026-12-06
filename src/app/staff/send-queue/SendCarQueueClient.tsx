@@ -2,23 +2,27 @@
 
 import { useMemo, useState } from 'react'
 import { JobCard, fmtDate, fmtTime, hoursUntil, isTodayBkk } from '@/components/staff/JobCard'
+import CancelReasonModal, { CancelReason } from '@/components/staff/CancelReasonModal'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export default function SendCarQueueClient({ jobs }: { jobs: any[] }) {
   const [query, setQuery] = useState('')
   const [cancelledIds, setCancelledIds] = useState<Set<string>>(new Set())
   const [cancelling, setCancelling] = useState<string | null>(null)
+  const [cancelTarget, setCancelTarget] = useState<string | null>(null)
 
-  const handleCancel = async (bookingId: string) => {
-    if (!window.confirm('ยืนยันยกเลิกการจองนี้?')) return
+  const handleCancel = async (reason: CancelReason, note: string) => {
+    const bookingId = cancelTarget
+    if (!bookingId) return
     setCancelling(bookingId)
     try {
       await fetch('/api/staff/booking/cancel', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ bookingId }),
+        body: JSON.stringify({ bookingId, reason, note }),
       })
       setCancelledIds(prev => { const s = new Set(prev); s.add(bookingId); return s })
+      setCancelTarget(null)
     } finally {
       setCancelling(null)
     }
@@ -97,11 +101,19 @@ export default function SendCarQueueClient({ jobs }: { jobs: any[] }) {
             href={`/staff/assign/${b.id}`} btnColor="#111827"
             editHref={`/staff/booking/edit/${b.id}`}
             cardHref={bike?.id ? `/staff/bikes/${bike.id}/menu` : undefined}
-            onCancel={() => handleCancel(b.id)}
+            onCancel={() => setCancelTarget(b.id)}
             cancelDisabled={cancelling === b.id}
           />
         )
       })}
+
+      <CancelReasonModal
+        key={cancelTarget ?? 'closed'}
+        open={!!cancelTarget}
+        busy={!!cancelling}
+        onConfirm={handleCancel}
+        onClose={() => setCancelTarget(null)}
+      />
     </div>
   )
 }
