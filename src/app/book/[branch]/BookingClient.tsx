@@ -351,6 +351,7 @@ export default function BookingClient({
             <a href="#contact">ติดต่อ</a>
             <a href={`/book/${slug}/status`}>ตรวจสอบการจอง</a>
           </div>
+          <a href={`/book/${slug}/status`} className="knav-check">🔍 เช็กการจอง</a>
           <a href="#book" className="knav-cta">จองเลย</a>
         </nav>
 
@@ -808,10 +809,13 @@ const styles = `
   .knav-links { display: none; gap: 22px; }
   .knav-links a { text-decoration: none; color: var(--text2); font-size: 14px; font-weight: 600; }
   .knav-links a:hover { color: var(--red); }
+  .knav-check { display: inline-flex; align-items: center; gap: 4px; text-decoration: none; color: var(--text2);
+    font-size: 13px; font-weight: 700; white-space: nowrap; }
+  .knav-check:hover { color: var(--red); }
   .knav-cta { background: var(--red); color: #fff; text-decoration: none; font-weight: 700; font-size: 14px;
     padding: 9px 18px; border-radius: 999px; box-shadow: 0 4px 14px rgba(225,29,72,.3); }
   .knav-cta:hover { background: var(--red-dk); }
-  @media (min-width: 820px) { .knav-links { display: flex; } .knav { padding: 12px 40px; } }
+  @media (min-width: 820px) { .knav-links { display: flex; } .knav-check { display: none; } .knav { padding: 12px 40px; } }
 
   /* HERO */
   .khero { position: relative; background: linear-gradient(135deg, #f43f5e 0%, #e11d48 45%, #9f1239 100%); color: #fff; overflow: hidden; }
