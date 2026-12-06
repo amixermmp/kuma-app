@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Store } from 'lucide-react'
-import TabBar from '@/components/staff/TabBar'
 import { fmtDate, fmtTime, hoursUntil, isTodayBkk } from '@/components/staff/JobCard'
 import type { AtShopBike, DailyRental, MonthlyRental, RepairJob, ShopOverviewGroups } from '@/lib/shopOverview'
 
@@ -62,7 +61,6 @@ export default function OverviewClient({ groups, branchName }: Props) {
           </div>
         </div>
       </div>
-      <TabBar />
 
       {/* Filter chips */}
       <div style={{

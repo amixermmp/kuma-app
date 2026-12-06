@@ -4,8 +4,6 @@ import { useState, useCallback, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import PhotoUpload from '@/components/PhotoUpload'
 import SignaturePad from '@/components/SignaturePad'
-import TabBar from '@/components/staff/TabBar'
-import { addTab } from '@/lib/tabStore'
 import { calcShortPrice, calcLongPrice, calendarDays, calcExcessHours, calcOvertimeCharge } from '@/lib/pricing'
 import { isThaiIdNumber, idAndSlipNameMatch } from '@/lib/customer'
 import CopyBlock from '@/components/staff/CopyBlock'
@@ -285,10 +283,6 @@ function bkkTimePart(iso: string): string {
 export default function SendCarForm({ bike, staffId, promotions, prefillBooking, prefillFrom, prefillTo, upcomingBookings, promoPayDays = 5, qrDailyUrl, qrMonthlyUrl, lineQrUrl, lineId, whatsappQrUrl, whatsappNumber, studentPromoUniversity, contactPhone, documentTheme = 'kuma', engineDueKm = null, engineIntervalKm = null }: Props) {
   const DRAFT_KEY = `send_draft_${bike.id}`
   const [showWhatsapp, setShowWhatsapp] = useState(false)
-
-  useEffect(() => {
-    addTab({ type: 'sendcar', title: `ส่งรถ ${bike.license_plate}`, href: `/staff/send/${bike.id}` })
-  }, [bike.id, bike.license_plate])
 
   // Load saved draft once (skip if from booking flow)
   const [draft] = useState<DraftData | null>(() => prefillBooking ? null : getDraft(`send_draft_${bike.id}`))
@@ -943,7 +937,6 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
           <div className="sub">{bike.license_plate} {bike.brand} {bike.model}</div>
         </div>
       </div>
-      <TabBar />
 
       <div className="section-pad">
 

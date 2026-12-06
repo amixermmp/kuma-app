@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Pin } from 'lucide-react'
-import TabBar from '@/components/staff/TabBar'
 import { JobCard, fmtDate, fmtTime, hoursUntil, isTodayBkk, bikeColorHex } from '@/components/staff/JobCard'
 import { routineDueReasons } from '@/lib/routineStatus'
 import { CYCLE_LENGTH, gearDueThisChange } from '@/lib/routineCycle'
@@ -239,7 +238,6 @@ export default function JobsClient({
           </div>
         )}
       </div>
-      <TabBar />
 
       {/* Tab chips */}
       <div style={{

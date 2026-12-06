@@ -2,7 +2,6 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { ScanLine, Pin, Search, Bike, Send, Wrench, FileText, Droplet, Undo2, Phone, Store, Lock, Fuel, Image as ImageIcon, ListChecks, CalendarDays, Globe } from 'lucide-react'
-import TabBar from '@/components/staff/TabBar'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getStaffBranchIds, getAllowedBikeIds, getStaffOwnBranchId } from '@/lib/staffBranch'
 import { loadScheduleConfig } from '@/lib/schedule'
@@ -163,7 +162,6 @@ export default async function StaffHomePage() {
           }}>ออก</button>
         </form>
       </div>
-      <TabBar />
 
       {/* Bento row: QR scan (big) + job count */}
       <div style={{ padding: '4px 16px 12px', display: 'grid', gridTemplateColumns: '1.3fr 1fr', gap: '10px' }}>

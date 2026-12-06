@@ -1,12 +1,10 @@
 'use client'
 
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import PhotoUpload from '@/components/PhotoUpload'
 import { confirmOdometerClient } from '@/lib/odometerCheck'
-import TabBar from '@/components/staff/TabBar'
-import { addTab } from '@/lib/tabStore'
 import { calcRentQuote, calcLateHours, calcOvertimeCharge, OVERTIME_HOURLY_RATE } from '@/lib/pricing'
 
 type Rental = {
@@ -58,14 +56,6 @@ export default function ReturnCarForm({ rental, staffId, promoPayDays = 5, fuelR
   const router = useRouter()
   const bike = rental.bikes
   const customer = rental.customers
-
-  useEffect(() => {
-    addTab({
-      type: 'returncar',
-      title: `รับคืน ${bike.license_plate}`,
-      href: `/staff/return/${rental.id}`,
-    })
-  }, [rental.id, bike.license_plate])
 
   // Overtime — grace period 0–30 นาที = ฟรี, หลังจากนั้นคิดเป็นชั่วโมง (สูตรกลาง ใช้ร่วมกับพรีวิวราคาตอนค้นหา/จอง)
   const now = Date.now()
@@ -197,7 +187,6 @@ export default function ReturnCarForm({ rental, staffId, promoPayDays = 5, fuelR
           <div className="sub">{bike.license_plate} {bike.brand} {bike.model}</div>
         </div>
       </div>
-      <TabBar />
 
       <div className="section-pad">
 
