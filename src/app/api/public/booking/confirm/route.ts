@@ -47,6 +47,18 @@ export async function POST(request: Request) {
 
   const fee = Number(settings.web_booking_fee ?? 49)
   const lineUserId = typeof body.line_user_id === 'string' ? body.line_user_id : null
+
+  // ราคาที่เว็บโชว์ลูกค้า (เก็บไว้เป็นยอดประมาณการบนใบจอง — พนักงานคิดยอดจริงอีกทีตอนทำสัญญา)
+  const q = body.quote
+  const num = (v: unknown) => (typeof v === 'number' && isFinite(v) && v >= 0 ? v : null)
+  const quote = q && typeof q === 'object' ? {
+    rate_type: q.rate_type === 'monthly' ? 'monthly' : 'daily',
+    daily_rate: num(q.daily_rate),
+    monthly_rate: num(q.monthly_rate),
+    total_days: num(q.total_days),
+    total_amount: num(q.total_amount),
+  } : null
+
   const payload = {
     customer: {
       name: String(customer.name).trim(),
@@ -58,6 +70,7 @@ export async function POST(request: Request) {
       note: typeof customer.note === 'string' ? customer.note.slice(0, 500) : null,
     },
     bike: { brand: bike.brand, model: bike.model },
+    quote,
     lang: typeof body.lang === 'string' ? body.lang : 'th',
     booking_fee: fee,
   }
