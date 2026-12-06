@@ -166,8 +166,6 @@ export default function BookingClient({
   const [deliveryMode, setDeliveryMode] = useState<'shop' | 'offsite'>('shop')
   const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null)
   const [placeName, setPlaceName] = useState('')
-  const [wantDropoff, setWantDropoff] = useState(true)
-  const [wantPickup, setWantPickup] = useState(false)
   const [geoBusy, setGeoBusy] = useState(false)
   const mapRef = useRef<HTMLDivElement>(null)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -178,8 +176,8 @@ export default function BookingClient({
   const distFromShop = (delivery.enabled && pin && delivery.shopLat != null && delivery.shopLng != null)
     ? haversineKm(delivery.shopLat, delivery.shopLng, pin.lat, pin.lng) : null
   const outOfRange = distFromShop != null && delivery.radiusKm > 0 && distFromShop > delivery.radiusKm
-  const deliveryFeeTotal = deliveryMode === 'offsite'
-    ? (wantDropoff ? delivery.fee : 0) + (wantPickup ? delivery.fee : 0) : 0
+  // ในเว็บคิดแค่ "ค่าส่งถึงที่"; ส่วนรับรถคืนลูกค้าแจ้งพนักงานหน้างาน (บวกอีก 70 ตอนรับรถ)
+  const deliveryFeeTotal = deliveryMode === 'offsite' ? delivery.fee : 0
 
   // โหลด Leaflet จาก CDN + สร้างแผนที่เมื่อเข้าโหมดส่งถึงที่ (ปัก/ลากหมุดได้ + วงรัศมีบริการ)
   useEffect(() => {
@@ -255,7 +253,7 @@ export default function BookingClient({
 
   function resetToSearch() {
     setStep('search'); setHold(null); setSelected(null); setSlipB64(''); setSlipPreview(''); setResult(null); setErr('')
-    setDeliveryMode('shop'); setPin(null); setPlaceName(''); setWantDropoff(true); setWantPickup(false)
+    setDeliveryMode('shop'); setPin(null); setPlaceName('')
   }
 
   function applyPreset(startOffset: number, len: number) {
@@ -291,14 +289,14 @@ export default function BookingClient({
     if (deliveryMode === 'offsite') {
       if (!pin) { setErr('กรุณาปักหมุดจุดรับรถบนแผนที่ค่ะ'); return }
       if (outOfRange) { setErr(`จุดที่เลือกอยู่นอกเขตบริการ (เกิน ${delivery.radiusKm} กม.) กรุณาเลือกจุดใกล้ร้านค่ะ`); return }
-      if (!wantDropoff && !wantPickup) { setErr('เลือกบริการส่งรถ หรือรับรถคืน อย่างน้อย 1 อย่างค่ะ'); return }
     }
     setBusy(true)
     const res = await confirmAction({
       branchId, brand: selected.brand, model: selected.model, from: fromISO, to: toISO,
       customer: { name, phone, province, note },
+      // เว็บเก็บแค่ส่งถึงที่ (dropoff); รับรถคืนแจ้งพนักงานหน้างาน
       delivery: deliveryMode === 'offsite' && pin
-        ? { dropoff: wantDropoff, pickup: wantPickup, lat: pin.lat, lng: pin.lng, placeName }
+        ? { dropoff: true, pickup: false, lat: pin.lat, lng: pin.lng, placeName }
         : null,
     })
     setBusy(false)
@@ -577,8 +575,8 @@ export default function BookingClient({
             .kdist { margin-top:8px; font-size:13px; font-weight:600; padding:8px 10px; border-radius:8px; line-height:1.5; }
             .kdist.ok { background:#ecfdf5; color:#047857; }
             .kdist.bad { background:#fef2f2; color:#b91c1c; }
-            .kchk { display:flex; align-items:center; gap:10px; padding:10px 0; font-size:14px; color:var(--text); border-top:1px solid #f1f1f1; cursor:pointer; }
-            .kchk input { width:20px; height:20px; accent-color:var(--red); flex-shrink:0; }
+            .kfee-row { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:12px; padding:10px 12px; background:#fff5f7; border:1px solid #fecdd3; border-radius:10px; font-size:14px; font-weight:700; color:var(--text); }
+            .knote-pickup { margin-top:10px; padding:10px 12px; background:#fffbeb; border:1px solid #fde68a; border-radius:10px; font-size:13px; color:#92400e; line-height:1.6; }
             .btn-light { background:var(--border); color:var(--text); }
           ` }} />
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '12px 12px 0' }}>
@@ -629,16 +627,15 @@ export default function BookingClient({
                     <input className="field-input" value={placeName} onChange={e => setPlaceName(e.target.value)} placeholder="เช่น ชื่อโรงแรม/คอนโด/จุดนัด" />
                   </div>
 
-                  <label className="kchk">
-                    <input type="checkbox" checked={wantDropoff} onChange={e => setWantDropoff(e.target.checked)} />
-                    <span>ส่งรถไปให้ที่จุดนี้ <b>(+฿{delivery.fee.toLocaleString()})</b></span>
-                  </label>
-                  <label className="kchk">
-                    <input type="checkbox" checked={wantPickup} onChange={e => setWantPickup(e.target.checked)} />
-                    <span>มารับรถคืนที่จุดนี้ <b>(+฿{delivery.fee.toLocaleString()})</b></span>
-                  </label>
-                  <div style={{ fontSize: 12, color: 'var(--gray)', marginTop: 4, lineHeight: 1.5 }}>
-                    💰 ค่าบริการรวม <b style={{ color: 'var(--red)' }}>฿{deliveryFeeTotal.toLocaleString()}</b> เก็บตอนรับรถ (ไม่รวมในค่าจองออนไลน์)
+                  <div className="kfee-row">
+                    <span>🛵 ค่าบริการส่งรถถึงที่</span>
+                    <b style={{ color: 'var(--red)' }}>฿{delivery.fee.toLocaleString()}</b>
+                  </div>
+                  <div className="knote-pickup">
+                    🔁 อยากให้ <b>มารับรถคืนถึงที่</b> ด้วยไหม? มีค่าบริการเพิ่ม <b>฿{delivery.fee.toLocaleString()}</b> — แจ้งพนักงานได้เลยตอนรับรถค่ะ
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--text2)', marginTop: 8, lineHeight: 1.5 }}>
+                    💰 ค่าบริการเก็บตอนรับรถ (ไม่รวมในค่าจองออนไลน์)
                   </div>
                 </div>
               )}
@@ -667,7 +664,7 @@ export default function BookingClient({
             </div>
             <button
               className="btn btn-primary"
-              disabled={busy || (deliveryMode === 'offsite' && (!pin || outOfRange || (!wantDropoff && !wantPickup)))}
+              disabled={busy || (deliveryMode === 'offsite' && (!pin || outOfRange))}
               onClick={doConfirm}
             >
               {busy ? 'กำลังยืนยัน…'
