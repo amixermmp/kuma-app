@@ -406,6 +406,7 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
   // เซฟงานค้างขึ้น server (debounce ~2s) — ทำทุกกรณีรวมมาจากคิวจอง เพื่อกู้ข้ามเครื่อง/ส่งต่อให้คนอื่นทำต่อ
   // + เป็นฐานล็อครถในอนาคต · ต่ออายุ last_active_at ไปในตัวทุกครั้งที่มีการแก้ไข
   const serverSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const isMonthlyRef = useRef(false)  // โหมดจริง (เช่ายาว+เลือกรายเดือน) อัปเดตทุก render ด้านล่าง — ใช้ตั้ง kind ให้ตรง
   const postServerDraft = useCallback((immediate = false) => {
     const run = () => {
       fetch('/api/staff/contract-draft/save', {
@@ -413,7 +414,7 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           bikeId: bike.id,
-          kind: latestDraft.current.contractType === 'monthly' ? 'monthly' : 'daily',
+          kind: isMonthlyRef.current ? 'monthly' : 'daily',
           bookingId: prefillBooking?.id ?? null,
           payload: latestDraft.current,
         }),
@@ -623,6 +624,7 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
 
   const isLongRental      = totalDays >= 30
   const isMonthlyContract = isLongRental && contractType === 'monthly'
+  isMonthlyRef.current = isMonthlyContract  // ให้ server draft บันทึก kind ตรงกับโหมดจริง (ไม่ใช่ contractType ดิบที่ default เป็น monthly)
 
   // ราคาฐาน: คิดราคาที่ถูกกว่าเสมอระหว่างใบจองเดิมกับคันที่ส่งจริง (กันลูกค้าโดนเก็บแพงกว่าที่ตกลงไว้
   // เวลาระบบเปลี่ยนรุ่นให้ตอนแก้คิวมีปัญหา) — รายรับจะได้ตรงกับที่ตกลงไว้จริง ไม่เพี้ยน
