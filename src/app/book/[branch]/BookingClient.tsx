@@ -12,19 +12,21 @@ export type FleetModel = { brand: string; model: string; daily_rate: number; cou
 
 const DAY_MS = 86_400_000
 
-// ── ข้อมูล placeholder — TODO: แทนที่ด้วยของจริงของสาขาบางแสน ──
+// ── ข้อมูลร้านสาขาบางแสน (จาก Google Business ของร้าน) ──
 const CONTACT = {
-  phone: '0XX-XXX-XXXX',
-  lineUrl: 'https://line.me/R/ti/p/@kuma',   // TODO: ลิงก์ LINE OA จริง
-  lineLabel: '@kuma',
-  address: 'สาขาบางแสน อ.เมือง จ.ชลบุรี',
-  hours: 'เปิดบริการทุกวัน 08:00–20:00 น.',
-  mapUrl: 'https://maps.google.com/?q=บางแสน',  // TODO: พิกัดจริง
+  phone: '090-292-2994',
+  lineUrl: 'https://lin.ee/SzxJsuN',
+  lineLabel: 'Kuma บางแสน',
+  address: '322/6 ถนนลงหาดบางแสน ต.แสนสุข อ.เมือง จ.ชลบุรี 20130',
+  hours: 'เปิดบริการทุกวัน 09:00–20:00 น.',
+  mapUrl: 'https://maps.app.goo.gl/HQZzaLva7tNuBJ2BA',
 }
+const GOOGLE = { rating: 4.8, count: 49, reviewsUrl: 'https://maps.app.goo.gl/HQZzaLva7tNuBJ2BA' }
+// รีวิวจริงจาก Google Business ของร้าน
 const REVIEWS = [
-  { name: 'คุณ พิมพ์ ****', stars: 5, text: 'รถสะอาด รับรถง่ายมาก พนักงานน่ารัก แนะนำเลยค่ะ', date: 'ล่าสุด' },
-  { name: 'คุณ อาร์ม ****', stars: 5, text: 'จองออนไลน์สะดวกสุด โอนค่าจองแล้วได้เลขจองทันที', date: 'ล่าสุด' },
-  { name: 'คุณ ฟ้า ****', stars: 5, text: 'ราคาชัดเจน ไม่มีบวกเพิ่ม รถใหม่ขับดีมาก', date: 'ล่าสุด' },
+  { name: 'Nattarinee Chansawang', stars: 5, text: 'บริการดีมากเลยค่ะ พนักงานพูดจาดีทุกคน เราลืมโทรศัพท์ไว้หน้ารถ พนักงานขับรถมาคืนให้ถึงที่เลยค่ะ น่ารักมากๆ 🥹 มารอบหน้าจะกลับมาใช้บริการแน่นอนค่ะ ❤️', date: 'สัปดาห์ที่แล้ว' },
+  { name: 'pimmemoo', stars: 5, text: 'ร้านนี้ราคาน่ารัก บริการประทับใจมากค่ะ จองรถรุ่นนึงไว้แต่รถใช้ไม่ได้ ก็เลยอัปเกรดให้เป็นอีกรุ่น รถขับดี มีหมวกกันน็อกให้ บริการน่ารัก ไว้จะมาอุดหนุนนะคะ', date: 'เดือนที่แล้ว' },
+  { name: 'ach', stars: 5, text: 'มาเช่ารถมอเตอร์ไซค์ร้านนี้ ดีมาก เป็นนักศึกษาฟรีมัดจำด้วย ราคาเช่าคุ้มดี เงื่อนไขและใช้เอกสารไม่ยุ่งยาก ประทับใจมากๆ ค่ะ เป็นกันเองมาก มีแถมเสื่อให้ไปนั่งที่หาดด้วย', date: '4 เดือนที่แล้ว' },
 ]
 
 function calcDays(fromLocal: string, toLocal: string): number {
@@ -329,14 +331,22 @@ export default function BookingClient({
         {/* REVIEWS */}
         <section id="reviews" className="ksec ksec-alt">
           <div className="ksec-head"><h2>รีวิวจากลูกค้า</h2><p>เสียงจริงจากผู้ใช้บริการ</p></div>
+          <a href={GOOGLE.reviewsUrl} target="_blank" rel="noopener noreferrer" className="krating">
+            <span className="krating-num">{GOOGLE.rating.toFixed(1)}</span>
+            <span className="krating-stars">★★★★★</span>
+            <span className="krating-count">จาก {GOOGLE.count} รีวิวบน Google</span>
+          </a>
           <div className="kreviews">
             {REVIEWS.map((r, i) => (
               <div key={i} className="krev-card">
                 <div className="krev-stars">{'★'.repeat(r.stars)}</div>
                 <p>“{r.text}”</p>
-                <div className="krev-name">{r.name}</div>
+                <div className="krev-foot"><span className="krev-name">{r.name}</span><span className="krev-date">{r.date}</span></div>
               </div>
             ))}
+          </div>
+          <div style={{ textAlign: 'center', marginTop: 24 }}>
+            <a href={GOOGLE.reviewsUrl} target="_blank" rel="noopener noreferrer" className="krev-more">ดูรีวิวทั้งหมดใน Google →</a>
           </div>
         </section>
 
@@ -663,11 +673,18 @@ const styles = `
   .kstep-t { font-size: 15px; font-weight: 800; } .kstep-d { font-size: 13px; color: var(--text2); margin-top: 2px; }
 
   /* REVIEWS */
+  .krating { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; margin: 0 auto 22px; padding: 12px 20px; max-width: 420px; background: #fff; border: 1px solid var(--border); border-radius: 999px; text-decoration: none; }
+  .krating-num { font-size: 26px; font-weight: 900; color: var(--text); }
+  .krating-stars { color: #f59e0b; font-size: 20px; letter-spacing: 1px; }
+  .krating-count { font-size: 13px; color: var(--gray); font-weight: 600; }
   .kreviews { display: grid; grid-template-columns: 1fr; gap: 14px; }
   .krev-card { background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 20px; }
   .krev-stars { color: #f59e0b; font-size: 18px; letter-spacing: 2px; }
   .krev-card p { font-size: 14px; color: var(--text); line-height: 1.6; margin: 10px 0; }
+  .krev-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .krev-name { font-size: 13px; font-weight: 700; color: var(--gray); }
+  .krev-date { font-size: 12px; color: var(--gray); opacity: .7; flex-shrink: 0; }
+  .krev-more { color: var(--red); font-weight: 700; text-decoration: none; font-size: 14px; }
   @media (min-width: 820px) { .kreviews { grid-template-columns: repeat(3, 1fr); } }
 
   /* CONTACT */
