@@ -1,12 +1,11 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { webApiGuard, isUuid } from '@/lib/webApiAuth'
-import { searchBikes } from '@/lib/bikeSearch'
+import { searchAvailableForWeb } from '@/lib/booking/service'
 
 export const dynamic = 'force-dynamic'
 
-// รถว่างจริงของสาขา (เรียลไทม์) สำหรับเว็บจองออนไลน์ — ผ่านตัวกลางเดียวกับฝั่งพนักงาน (searchBikes)
-// เปิดเฉพาะสาขาที่ติดสวิตช์ web_booking_enabled เท่านั้น (นำร่องบางแสน)
+// ค้นรถว่างของสาขา (public API — เผื่อเว็บภายนอกในอนาคต; หน้าเว็บในแอปใช้ Server Action แทน)
 export async function GET(request: Request) {
   const denied = webApiGuard(request)
   if (denied) return denied
@@ -15,31 +14,21 @@ export async function GET(request: Request) {
   const branchId = url.searchParams.get('branch_id')
   const from = url.searchParams.get('from')
   const to = url.searchParams.get('to')
-  if (!isUuid(branchId)) return NextResponse.json({ error: 'invalid_branch' }, { status: 400 })
-  if (!from || !to || isNaN(Date.parse(from)) || isNaN(Date.parse(to)) || Date.parse(from) >= Date.parse(to)) {
-    return NextResponse.json({ error: 'invalid_dates' }, { status: 400 })
+  if (!isUuid(branchId) || !from || !to) {
+    return NextResponse.json({ error: 'invalid_request' }, { status: 400 })
   }
 
   const admin = createAdminClient()
-  const { data: settings } = await admin.from('branch_settings')
-    .select('web_booking_enabled').eq('branch_id', branchId).maybeSingle()
+  const { data: settings } = await admin
+    .from('branch_settings')
+    .select('web_booking_enabled')
+    .eq('branch_id', branchId)
+    .maybeSingle()
   if (settings?.web_booking_enabled !== true) {
     return NextResponse.json({ error: 'booking_disabled' }, { status: 403 })
   }
 
-  const { bikes } = await searchBikes(admin, [branchId], from, to)
-  const available = bikes
-    .filter(b => b.available)
-    .map(b => ({
-      id: b.id,
-      brand: b.brand,
-      model: b.model,
-      color: b.color,
-      year: b.year,
-      daily_rate: b.daily_rate,
-      monthly_rate: b.monthly_rate,
-      promo_pay_days: b.promo_pay_days,
-    }))
-
-  return NextResponse.json({ available })
+  const r = await searchAvailableForWeb(admin, branchId, from, to)
+  if (!r.ok) return NextResponse.json({ error: r.error }, { status: 400 })
+  return NextResponse.json({ available: r.bikes, days: r.days })
 }

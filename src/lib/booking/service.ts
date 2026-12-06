@@ -1,0 +1,275 @@
+// ── แกนกลางจองออนไลน์ (ฝั่งเซิร์ฟเวอร์) — ใช้ร่วมกันทั้ง Server Actions ของหน้าเว็บ และ public API เดิม ──
+// หน้าที่: resolve สาขาจาก slug, ค้นรถว่าง+คิดราคา, ยืนยันจอง(กักรถ+ร่างใบจอง), ตรวจสลิป→แปลงเป็นใบจอง
+// ตรรกะทั้งหมดอยู่ที่เดียว (ไม่เขียนซ้ำในแต่ละ route)
+
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { searchBikes } from '@/lib/bikeSearch'
+import { calcRentQuote, calendarDays } from '@/lib/pricing'
+import { verifySlip } from '@/lib/slipok'
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Admin = SupabaseClient<any, any, any>
+
+export const MAX_WEB_DAYS = 7
+const HOLD_TTL_MINUTES = 10
+
+export type WebBranch = {
+  branchId: string
+  name: string
+  enabled: boolean
+  fee: number
+  promptpayReady: boolean
+}
+
+export type WebBike = {
+  id: string
+  brand: string
+  model: string
+  color: string | null
+  year: number | null
+  daily_rate: number
+  days: number
+  total: number
+  promo_applied: boolean
+}
+
+// เลขใบจอง รูปแบบเดียวกับฝั่งพนักงาน (KMyymmdd-xxxx)
+function genRef() {
+  const d = new Date()
+  const yy = String(d.getFullYear()).slice(-2)
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  const rnd = Math.floor(Math.random() * 9000) + 1000
+  return `KM${yy}${mm}${dd}-${rnd}`
+}
+
+// ── resolve สาขาจาก web_slug (เช่น 'bangsaen') ──
+export async function resolveWebBranch(admin: Admin, slug: string): Promise<WebBranch | null> {
+  const { data } = await admin
+    .from('branch_settings')
+    .select('branch_id, web_booking_enabled, web_booking_fee, promptpay_id')
+    .eq('web_slug', slug)
+    .maybeSingle()
+  if (!data?.branch_id) return null
+  const { data: br } = await admin.from('branches').select('name').eq('id', data.branch_id).maybeSingle()
+  return {
+    branchId: data.branch_id,
+    name: br?.name ?? '',
+    enabled: data.web_booking_enabled === true,
+    fee: Number(data.web_booking_fee ?? 49),
+    promptpayReady: !!data.promptpay_id,
+  }
+}
+
+// ── ค้นรถว่าง + คิดราคาตามช่วงเวลา (ใช้ตัวคิดเงินตัวเดียวกับหน้าส่งรถ) ──
+export type SearchResult =
+  | { ok: true; bikes: WebBike[]; days: number }
+  | { ok: false; error: 'invalid_dates' | 'too_long' | 'booking_disabled' }
+
+export async function searchAvailableForWeb(admin: Admin, branchId: string, from: string, to: string): Promise<SearchResult> {
+  if (isNaN(Date.parse(from)) || isNaN(Date.parse(to)) || Date.parse(from) >= Date.parse(to)) {
+    return { ok: false, error: 'invalid_dates' }
+  }
+  const days = calendarDays(new Date(from), new Date(to))
+  if (days > MAX_WEB_DAYS) return { ok: false, error: 'too_long' }
+
+  const { bikes } = await searchBikes(admin, [branchId], from, to)
+  const result: WebBike[] = bikes
+    .filter(b => b.available)
+    .map(b => {
+      const mcr = b.monthly_rate ?? b.daily_rate * 30
+      const q = calcRentQuote(new Date(from), days, b.daily_rate, mcr, b.promo_pay_days ?? 5)
+      return {
+        id: b.id,
+        brand: b.brand,
+        model: b.model,
+        color: b.color ?? null,
+        year: b.year ?? null,
+        daily_rate: b.daily_rate,
+        days,
+        total: q.total,
+        promo_applied: !q.isLong && !!q.shortResult && q.shortResult.calcDays < days,
+      }
+    })
+  return { ok: true, bikes: result, days }
+}
+
+// ── ยืนยันจอง: เช็กว่างครั้งสุดท้าย + กักรถ 10 นาที + เก็บร่างใบจอง (atomic) → คืน QR + เลขจอง ──
+export type HoldCustomer = { name: string; phone: string; province?: string | null; note?: string | null; email?: string | null }
+export type CreateHoldResult =
+  | { ok: true; ref: string; hold_id: string; expires_at: string; fee: number; qr_url: string }
+  | { ok: false; status: number; error: string }
+
+export async function createWebHold(admin: Admin, p: {
+  branchId: string
+  bikeId: string
+  from: string
+  to: string
+  customer: HoldCustomer
+  lineUserId?: string | null
+  lang?: string
+  origin: string
+}): Promise<CreateHoldResult> {
+  if (isNaN(Date.parse(p.from)) || isNaN(Date.parse(p.to)) || Date.parse(p.from) >= Date.parse(p.to)) {
+    return { ok: false, status: 400, error: 'invalid_dates' }
+  }
+  if (!p.customer?.name || p.customer.name.trim().length < 2 ||
+      !p.customer?.phone || p.customer.phone.replace(/\D/g, '').length < 9) {
+    return { ok: false, status: 400, error: 'invalid_customer' }
+  }
+  const days = calendarDays(new Date(p.from), new Date(p.to))
+  if (days > MAX_WEB_DAYS) return { ok: false, status: 400, error: 'too_long' }
+
+  const { data: settings } = await admin
+    .from('branch_settings')
+    .select('web_booking_enabled, promptpay_id, web_booking_fee')
+    .eq('branch_id', p.branchId)
+    .maybeSingle()
+  if (settings?.web_booking_enabled !== true) return { ok: false, status: 403, error: 'booking_disabled' }
+  if (!settings.promptpay_id) return { ok: false, status: 503, error: 'promptpay_not_set' }
+  const fee = Number(settings.web_booking_fee ?? 49)
+
+  // เช็กว่างครั้งสุดท้าย + ดึงราคา/รุ่นที่ผ่านตัวค้นหา (resolved rate ตรงกับที่โชว์ลูกค้า)
+  const search = await searchAvailableForWeb(admin, p.branchId, p.from, p.to)
+  if (!search.ok) return { ok: false, status: 400, error: search.error }
+  const bike = search.bikes.find(b => b.id === p.bikeId)
+  if (!bike) return { ok: false, status: 409, error: 'BIKE_TAKEN' }
+
+  const payload = {
+    customer: {
+      name: p.customer.name.trim(),
+      phone: p.customer.phone.trim(),
+      email: p.customer.email?.trim() || null,
+      province: p.customer.province?.trim() || null,
+      id_card_url: null,
+      license_url: null,
+      note: p.customer.note ? String(p.customer.note).slice(0, 500) : null,
+    },
+    bike: { brand: bike.brand, model: bike.model },
+    quote: {
+      rate_type: 'daily',
+      daily_rate: bike.daily_rate,
+      monthly_rate: null,
+      total_days: bike.days,
+      total_amount: bike.total,
+    },
+    lang: p.lang || 'th',
+    booking_fee: fee,
+  }
+
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const ref = genRef()
+    const { data, error } = await admin.rpc('create_booking_hold', {
+      p_bike_id: p.bikeId,
+      p_from: new Date(p.from).toISOString(),
+      p_to: new Date(p.to).toISOString(),
+      p_ttl_minutes: HOLD_TTL_MINUTES,
+      p_ref: ref,
+      p_payload: payload,
+      p_line_user_id: p.lineUserId ?? null,
+    })
+    if (error) {
+      if (error.code === '23505') continue // ref ซ้ำ สุ่มใหม่
+      console.error('[booking/service] create_booking_hold error:', JSON.stringify(error))
+      return { ok: false, status: 500, error: 'confirm_failed' }
+    }
+    if (!data?.ok) return { ok: false, status: 409, error: data?.error ?? 'BIKE_TAKEN' }
+    return {
+      ok: true,
+      ref,
+      hold_id: data.hold_id,
+      expires_at: data.expires_at,
+      fee,
+      qr_url: `${p.origin}/api/line/qr?branch=${p.branchId}&amount=${fee}`,
+    }
+  }
+  return { ok: false, status: 500, error: 'confirm_failed' }
+}
+
+// ── ตรวจสลิป (SlipOK) → แปลง hold เป็นใบจองจริง ──
+export type SlipResult =
+  | { ok: true; booking_ref: string; booking_id?: string; already: boolean }
+  | { ok: false; status: number; error: string; delay?: number | null; code?: number }
+
+export async function submitWebSlip(admin: Admin, ref: string, slipBase64: string): Promise<SlipResult> {
+  // โหลด hold เพื่อรู้สาขา + ค่าจอง (ถ้า ref ไม่มี hold แล้ว อาจถูกแปลงไปก่อน → ให้ RPC ตัดสิน idempotent)
+  const { data: hold } = await admin
+    .from('booking_holds')
+    .select('branch_id')
+    .eq('ref', ref)
+    .maybeSingle()
+
+  let fee = 49
+  if (hold?.branch_id) {
+    const { data: settings } = await admin
+      .from('branch_settings')
+      .select('web_booking_enabled, web_booking_fee')
+      .eq('branch_id', hold.branch_id)
+      .maybeSingle()
+    if (settings?.web_booking_enabled !== true) return { ok: false, status: 403, error: 'booking_disabled' }
+    fee = Number(settings.web_booking_fee ?? 49)
+  }
+
+  const slip = await verifySlip(slipBase64, fee)
+
+  if (!slip.ok) {
+    const code = slip.code
+    switch (code) {
+      case 1013: return { ok: false, status: 400, error: 'amount_mismatch' }
+      case 1012: {
+        if (slip.transRef) {
+          const { data: existing } = await admin
+            .from('bookings')
+            .select('id, booking_ref')
+            .eq('slip_trans_ref', slip.transRef)
+            .maybeSingle()
+          if (existing && existing.booking_ref === ref) {
+            return { ok: true, booking_ref: ref, booking_id: existing.id, already: true }
+          }
+        }
+        return { ok: false, status: 409, error: 'duplicate_slip' }
+      }
+      case 1010: return { ok: false, status: 400, error: 'bank_delay', delay: slip.delay ?? null }
+      case 1005:
+      case 1006: return { ok: false, status: 400, error: 'bad_image' }
+      case 1007:
+      case 1008:
+      case 1011: return { ok: false, status: 400, error: 'not_payment_slip' }
+      case 1014:
+        console.error('[booking/service] 1014 wrong receiver — ตรวจบัญชีที่ผูกใน SlipOK LIFF', { ref })
+        return { ok: false, status: 400, error: 'wrong_receiver' }
+      case 1002:
+        console.error('[booking/service] 1002 bad api key — ตรวจ SLIPOK_API_KEY', { ref })
+        return { ok: false, status: 500, error: 'slip_config_error' }
+      case 1003:
+      case 1004:
+      case 1015:
+        console.error('[booking/service] quota/package problem', { code, ref })
+        return { ok: false, status: 503, error: 'slip_quota' }
+      case null:
+        console.error('[booking/service] slipok unreachable:', slip.message, { ref })
+        return { ok: false, status: 502, error: slip.message }
+      default:
+        console.error('[booking/service] slipok error:', code, slip.message, { ref })
+        return { ok: false, status: 400, error: 'slip_failed', code: code ?? undefined }
+    }
+  }
+
+  const { data: conv, error: convErr } = await admin.rpc('convert_hold_to_booking', {
+    p_ref: ref,
+    p_trans_ref: slip.transRef,
+    p_fee: fee,
+  })
+  if (convErr) {
+    console.error('[booking/service] convert rpc error:', JSON.stringify(convErr), { ref })
+    return { ok: false, status: 500, error: 'convert_failed' }
+  }
+  if (!conv?.ok) {
+    if (conv?.error === 'BIKE_TAKEN') {
+      console.error('[booking/service] PAID BUT BIKE_TAKEN — ต้องคืนค่าจอง', { ref, transRef: slip.transRef, fee })
+      return { ok: false, status: 409, error: 'bike_taken_after_pay' }
+    }
+    return { ok: false, status: 409, error: conv?.error ?? 'convert_failed' }
+  }
+  return { ok: true, booking_ref: ref, booking_id: conv.booking_id, already: conv.already === true }
+}
