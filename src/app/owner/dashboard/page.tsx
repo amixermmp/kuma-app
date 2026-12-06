@@ -227,11 +227,13 @@ export default async function OwnerDashboardPage({
 
   const monthlyPaymentsScoped = (monthlyPayments as any[]).filter(p => !branch || one(p.monthly_rentals)?.branch_id === branch)
 
-  // ยอดยกเลิกจอง — นับจริงทุกอันยกเว้น cancel_reason='other' (รวม legacy NULL ของจองเก่า); "อื่นๆ" แยกโชว์ ไม่นับ
+  // ยอดยกเลิกจอง — เริ่มนับใหม่จากระบบเหตุผล (6 ธ.ค. 2569): นับเฉพาะที่มีเหตุผลจริง
+  // (customer_cancelled / no_contact). ของเก่า reason=NULL (ก่อนมีระบบ + ปนบั๊ก ③ เดิม) ไม่นับ แต่ยังอยู่ใน DB ครบ
+  const isRealCancel      = (r: string | null) => r === 'customer_cancelled' || r === 'no_contact'
   const cancelledRows     = (cancelledRes.data ?? []) as { cancel_reason: string | null }[]
-  const realCancelled     = cancelledRows.filter(b => b.cancel_reason !== 'other').length
+  const realCancelled     = cancelledRows.filter(b => isRealCancel(b.cancel_reason)).length
   const otherCancelled    = cancelledRows.filter(b => b.cancel_reason === 'other').length
-  const prevRealCancelled = ((cancelledPrevRes.data ?? []) as { cancel_reason: string | null }[]).filter(b => b.cancel_reason !== 'other').length
+  const prevRealCancelled = ((cancelledPrevRes.data ?? []) as { cancel_reason: string | null }[]).filter(b => isRealCancel(b.cancel_reason)).length
 
   // Fleet stats — สโคปตามสาขาที่เลือก (ถ้ามี)
   const scopedBikes = branch ? bikes.filter(b => b.branch_id === branch) : bikes
@@ -458,7 +460,7 @@ export default async function OwnerDashboardPage({
           </div>
         </div>
         <div style={{ fontSize: '11px', color: '#64748b', marginTop: '8px' }}>
-          &ldquo;อื่นๆ&rdquo; = อัพเกรด/เปลี่ยนรุ่น/กดผิด — ไม่นับเป็นยกเลิกจริง
+          &ldquo;อื่นๆ&rdquo; = อัพเกรด/เปลี่ยนรุ่น/กดผิด — ไม่นับเป็นยกเลิกจริง · เริ่มนับใหม่ตั้งแต่ 6 ธ.ค. 2569 (ของเก่าไม่นับ)
         </div>
       </Card>
 
