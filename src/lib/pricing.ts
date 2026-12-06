@@ -68,8 +68,12 @@ export function calcLongPrice(start: Date, end: Date, ndr: number, mcr: number, 
 // นับจำนวนวันเช่าตามวันปฏิทิน (ไม่สนเวลารับ/คืน) — convention เดียวกับหน้าส่งรถ
 // ที่บังคับเวลาเริ่ม-จบเท่ากัน เศษชั่วโมงไปคิดเป็นค่าล่วงเวลาตอนคืนแทน
 export function calendarDays(start: Date, end: Date): number {
-  const dateOnly = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
-  return Math.max(1, Math.round((dateOnly(end) - dateOnly(start)) / DAY_MS))
+  // ตัดวันตาม "วันปฏิทินเวลาไทย" เสมอ — กันเซิร์ฟเวอร์ UTC เพี้ยน 7 ชม. (เบราว์เซอร์ไทยได้ผลเท่าเดิม)
+  const bkkDateMs = (d: Date) => {
+    const b = new Date(d.getTime() + 7 * 3_600_000)
+    return Date.UTC(b.getUTCFullYear(), b.getUTCMonth(), b.getUTCDate())
+  }
+  return Math.max(1, Math.round((bkkDateMs(end) - bkkDateMs(start)) / DAY_MS))
 }
 
 // ราคารวมจากวันเริ่ม + จำนวนวัน — ให้หน้าจองคิดราคาตรงกับหน้าส่งรถเป๊ะ

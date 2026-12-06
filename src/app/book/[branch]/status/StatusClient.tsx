@@ -87,7 +87,17 @@ export default function StatusClient({ branchId, branchName, slug }: { branchId:
           <div className="info-row"><span className="info-key">รับรถ</span><span className="info-val" style={{ fontSize: 12 }}>{fmtDt(booking.start)}</span></div>
           <div className="info-row"><span className="info-key">คืนรถ</span><span className="info-val" style={{ fontSize: 12 }}>{fmtDt(booking.end)}</span></div>
           <div className="info-row"><span className="info-key">จำนวนวัน</span><span className="info-val">{booking.totalDays} วัน</span></div>
-          <div className="info-row"><span className="info-key">ค่าเช่า (ประมาณ)</span><span className="info-val">฿{booking.total.toLocaleString()}</span></div>
+          {booking.baseTotal != null ? (
+            <>
+              <div className="info-row"><span className="info-key">ค่าเช่า ({booking.totalDays} วัน)</span><span className="info-val">฿{booking.baseTotal.toLocaleString()}</span></div>
+              {booking.overtime > 0 && (
+                <div className="info-row"><span className="info-key" style={{ color: '#d97706' }}>ล่วงเวลา {booking.excessHours} ชม.</span><span className="info-val" style={{ color: '#d97706' }}>฿{booking.overtime.toLocaleString()}</span></div>
+              )}
+              <div className="info-row"><span className="info-key">รวมค่าเช่า (ประมาณ)</span><span className="info-val" style={{ fontWeight: 800 }}>฿{booking.total.toLocaleString()}</span></div>
+            </>
+          ) : (
+            <div className="info-row"><span className="info-key">ค่าเช่า (ประมาณ)</span><span className="info-val">฿{booking.total.toLocaleString()}</span></div>
+          )}
           <div className="info-row"><span className="info-key">ค่าจองที่จ่ายแล้ว</span><span className="info-val" style={{ color: 'var(--red)' }}>฿{booking.feePaid.toLocaleString()}</span></div>
           <div className="info-row">
             <span className="info-key">วิธีรับรถ</span>

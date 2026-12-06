@@ -4,7 +4,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { searchBikes } from '@/lib/bikeSearch'
-import { calcRentQuote, calendarDays } from '@/lib/pricing'
+import { calcRentQuote, calendarDays, calcExcessHours, calcOvertimeCharge } from '@/lib/pricing'
 import { verifySlip } from '@/lib/slipok'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -60,7 +60,10 @@ export type WebModel = {
   model: string
   daily_rate: number
   days: number
-  total: number
+  baseTotal: number      // ค่าเช่ารายวันล้วน (ยังไม่รวมล่วงเวลา)
+  excessHours: number    // ชั่วโมงเกินจากขอบเขตวันเต็ม
+  overtime: number       // ค่าล่วงเวลาที่คิดได้จาก excessHours
+  total: number          // ราคาจริง = baseTotal + overtime
   promo_applied: boolean
   availableCount: number
   freeBikeIds: string[]
@@ -145,16 +148,27 @@ export async function searchAvailableForWeb(admin: Admin, branchId: string, from
     if (!g) {
       groups.set(key, {
         brand: u.brand, model: u.model,
-        daily_rate: u.daily_rate, days, total: u.total, promo_applied: u.promo_applied,
+        daily_rate: u.daily_rate, days,
+        baseTotal: u.total, excessHours: 0, overtime: 0, total: u.total,
+        promo_applied: u.promo_applied,
         availableCount: 1, freeBikeIds: [u.id],
       })
     } else {
       g.availableCount += 1
       g.freeBikeIds.push(u.id)
-      if (u.total < g.total) { g.total = u.total; g.daily_rate = u.daily_rate; g.promo_applied = u.promo_applied }
+      // เทียบด้วยค่าเช่าวันล้วน (คันถูกสุดในรุ่น) — ค่าล่วงเวลาผันตามเรทเดียวกัน จึงถูกสุดตามกัน
+      if (u.total < g.baseTotal) { g.baseTotal = u.total; g.daily_rate = u.daily_rate; g.promo_applied = u.promo_applied }
     }
   }
-  const models = Array.from(groups.values()).sort((a, b) => a.total - b.total)
+  // คิดค่าล่วงเวลาระดับรุ่น (สูตรเดียวกับหน้าเสิร์ชพนักงาน) — ชั่วโมงเกินเท่ากันทุกคัน, ค่าล่วงเวลาผันตามเรทตัวแทน
+  const excessHours = days > 0 ? calcExcessHours(new Date(from), new Date(to), days) : 0
+  const models = Array.from(groups.values())
+  for (const m of models) {
+    m.excessHours = excessHours
+    m.overtime = calcOvertimeCharge(excessHours, m.daily_rate)
+    m.total = m.baseTotal + m.overtime
+  }
+  models.sort((a, b) => a.total - b.total)
   return { ok: true, models, days }
 }
 
@@ -257,6 +271,9 @@ export async function createWebHold(admin: Admin, p: {
       daily_rate: group.daily_rate,
       monthly_rate: null,
       total_days: group.days,
+      base_amount: group.baseTotal,
+      excess_hours: group.excessHours,
+      overtime_amount: group.overtime,
       total_amount: group.total,
     },
     delivery: deliveryPayload,
@@ -312,6 +329,10 @@ export type BookingLookup = {
   end: string
   totalDays: number
   total: number
+  baseTotal: number | null   // ค่าเช่าวันล้วน (ถ้ามี breakdown ในใบจอง)
+  excessHours: number        // ชั่วโมงล่วงเวลา
+  overtime: number           // ค่าล่วงเวลา
+  dailyRate: number | null
   feePaid: number
   deliveryType: 'shop' | 'offsite'
   deliveryPlace: string | null
@@ -348,6 +369,11 @@ export async function lookupWebBooking(admin: Admin, branchId: string, ref: stri
     : status === 'completed' ? 'รับรถแล้ว'
     : 'อยู่ระหว่างดำเนินการ'
   const deliveryFee = data.web_payload?.delivery?.fee != null ? Number(data.web_payload.delivery.fee) : null
+  const q = data.web_payload?.quote ?? null
+  const overtime = q?.overtime_amount != null ? Number(q.overtime_amount) : 0
+  const excessHours = q?.excess_hours != null ? Number(q.excess_hours) : 0
+  const baseTotal = q?.base_amount != null ? Number(q.base_amount) : null
+  const dailyRate = q?.daily_rate != null ? Number(q.daily_rate) : null
 
   return {
     ok: true,
@@ -360,6 +386,7 @@ export async function lookupWebBooking(admin: Admin, branchId: string, ref: stri
       end: data.end_datetime,
       totalDays: Number(data.total_days ?? 0),
       total: Number(data.total_amount ?? 0),
+      baseTotal, excessHours, overtime, dailyRate,
       feePaid: Number(data.booking_fee_paid ?? 0),
       deliveryType: data.delivery_type === 'offsite' ? 'offsite' : 'shop',
       deliveryPlace: data.delivery_type === 'offsite' ? (data.delivery_address ?? null) : null,

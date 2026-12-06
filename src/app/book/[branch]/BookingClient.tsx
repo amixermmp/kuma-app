@@ -553,7 +553,10 @@ export default function BookingClient({
                     {m.promo_applied && <span className="badge badge-green">ราคาโปร</span>}
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 10, borderTop: '1px solid var(--border)', paddingTop: 10 }}>
-                    <span style={{ fontSize: 12, color: 'var(--gray)' }}>฿{m.daily_rate.toLocaleString()}/วัน × {m.days} วัน</span>
+                    <span style={{ fontSize: 12, color: 'var(--gray)' }}>
+                      ฿{m.daily_rate.toLocaleString()}/วัน × {m.days} วัน
+                      {m.overtime > 0 && <><br /><span style={{ color: '#d97706' }}>+ ล่วงเวลา {m.excessHours} ชม. ฿{m.overtime.toLocaleString()}</span></>}
+                    </span>
                     <span style={{ fontSize: 18, fontWeight: 800, color: 'var(--red)' }}>฿{m.total.toLocaleString()}</span>
                   </div>
                 </button>
@@ -588,7 +591,11 @@ export default function BookingClient({
           <div className="card">
             <div className="info-row"><span className="info-key">รุ่น</span><span className="info-val">{selected.brand} {selected.model}</span></div>
             <div className="info-row"><span className="info-key">รับ–คืน</span><span className="info-val" style={{ fontSize: 12 }}>{fmtDt(fromISO)}<br />→ {fmtDt(toISO)}</span></div>
-            <div className="info-row"><span className="info-key">ค่าเช่า ({days} วัน)</span><span className="info-val">฿{selected.total.toLocaleString()}</span></div>
+            <div className="info-row"><span className="info-key">ค่าเช่า ({days} วัน)</span><span className="info-val">฿{selected.baseTotal.toLocaleString()}</span></div>
+            {selected.overtime > 0 && (
+              <div className="info-row"><span className="info-key" style={{ color: '#d97706' }}>ล่วงเวลา {selected.excessHours} ชม.</span><span className="info-val" style={{ color: '#d97706' }}>฿{selected.overtime.toLocaleString()}</span></div>
+            )}
+            <div className="info-row"><span className="info-key">รวมค่าเช่า</span><span className="info-val" style={{ fontWeight: 800 }}>฿{selected.total.toLocaleString()}</span></div>
             {deliveryFeeTotal > 0 && (
               <div className="info-row"><span className="info-key">ค่าบริการส่ง</span><span className="info-val">฿{deliveryFeeTotal.toLocaleString()} <span style={{ fontSize: 11, color: 'var(--gray)' }}>(จ่ายหน้างาน)</span></span></div>
             )}
