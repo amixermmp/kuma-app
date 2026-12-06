@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { bangkokToUTC, utcToBangkokLocal } from '@/lib/time'
 import { searchAction, confirmAction, slipAction } from './actions'
-import type { WebModel } from '@/lib/booking/service'
+import type { WebModel, WebDeliveryConfig } from '@/lib/booking/service'
 
 type Step = 'search' | 'select' | 'form' | 'pay' | 'done'
 type Hold = { ref: string; expires_at: string; fee: number }
@@ -96,9 +96,48 @@ function slipErrMsg(error: string, delay?: number | null): string {
   }
 }
 
+// ระยะเส้นตรง (กม.) ฝั่ง client — ใช้โชว์/gate แบบ realtime (เซิร์ฟเวอร์เช็กซ้ำตอนยืนยัน)
+function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6371
+  const toRad = (d: number) => (d * Math.PI) / 180
+  const dLat = toRad(lat2 - lat1), dLng = toRad(lng2 - lng1)
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2
+  return 2 * R * Math.asin(Math.sqrt(a))
+}
+
+// โหลด Leaflet (แผนที่ฟรี OSM) จาก CDN ครั้งเดียว
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function loadLeaflet(): Promise<any> {
+  return new Promise((resolve, reject) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const w = window as any
+    if (w.L) return resolve(w.L)
+    if (!document.getElementById('leaflet-css')) {
+      const link = document.createElement('link')
+      link.id = 'leaflet-css'; link.rel = 'stylesheet'
+      link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'
+      document.head.appendChild(link)
+    }
+    const existing = document.getElementById('leaflet-js') as HTMLScriptElement | null
+    if (existing) { existing.addEventListener('load', () => resolve(w.L)); existing.addEventListener('error', reject); return }
+    const s = document.createElement('script')
+    s.id = 'leaflet-js'; s.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
+    s.onload = () => resolve(w.L); s.onerror = reject
+    document.body.appendChild(s)
+  })
+}
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function pinIcon(L: any) {
+  return L.divIcon({ html: '<div style="font-size:32px;line-height:1">📍</div>', className: 'kpin', iconSize: [32, 32], iconAnchor: [16, 30] })
+}
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function shopIcon(L: any) {
+  return L.divIcon({ html: '<div style="font-size:24px;line-height:1">🏪</div>', className: 'kpin', iconSize: [24, 24], iconAnchor: [12, 22] })
+}
+
 export default function BookingClient({
-  branchId, branchName, fee, qrImageUrl, fleet,
-}: { branchId: string; branchName: string; fee: number; promptpayReady: boolean; qrImageUrl?: string | null; fleet: FleetModel[] }) {
+  branchId, branchName, fee, qrImageUrl, fleet, delivery,
+}: { branchId: string; branchName: string; fee: number; promptpayReady: boolean; qrImageUrl?: string | null; fleet: FleetModel[]; delivery: WebDeliveryConfig }) {
   const [step, setStep] = useState<Step>('search')
   const def = useRef(defaultRange())
   const [fromLocal, setFromLocal] = useState(def.current.from)
@@ -123,6 +162,83 @@ export default function BookingClient({
   const [slipPreview, setSlipPreview] = useState('')
   const [result, setResult] = useState<DoneResult | null>(null)
 
+  // ── บริการรับ-ส่งถึงที่ (ปักหมุด 1 จุด เลือกส่ง/รับคืนอิสระ ค่าบริการเก็บหน้างาน) ──
+  const [deliveryMode, setDeliveryMode] = useState<'shop' | 'offsite'>('shop')
+  const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null)
+  const [placeName, setPlaceName] = useState('')
+  const [wantDropoff, setWantDropoff] = useState(true)
+  const [wantPickup, setWantPickup] = useState(false)
+  const [geoBusy, setGeoBusy] = useState(false)
+  const mapRef = useRef<HTMLDivElement>(null)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const mapObj = useRef<any>(null)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const markerObj = useRef<any>(null)
+
+  const distFromShop = (delivery.enabled && pin && delivery.shopLat != null && delivery.shopLng != null)
+    ? haversineKm(delivery.shopLat, delivery.shopLng, pin.lat, pin.lng) : null
+  const outOfRange = distFromShop != null && delivery.radiusKm > 0 && distFromShop > delivery.radiusKm
+  const deliveryFeeTotal = deliveryMode === 'offsite'
+    ? (wantDropoff ? delivery.fee : 0) + (wantPickup ? delivery.fee : 0) : 0
+
+  // โหลด Leaflet จาก CDN + สร้างแผนที่เมื่อเข้าโหมดส่งถึงที่ (ปัก/ลากหมุดได้ + วงรัศมีบริการ)
+  useEffect(() => {
+    if (step !== 'form' || deliveryMode !== 'offsite' || !delivery.enabled) return
+    if (delivery.shopLat == null || delivery.shopLng == null) return
+    let cancelled = false
+    loadLeaflet().then((L) => {
+      if (cancelled || !mapRef.current || mapObj.current) return
+      const center = pin ?? { lat: delivery.shopLat as number, lng: delivery.shopLng as number }
+      const map = L.map(mapRef.current).setView([center.lat, center.lng], 14)
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map)
+      L.circle([delivery.shopLat, delivery.shopLng], { radius: delivery.radiusKm * 1000, color: '#e11d48', weight: 1, fillColor: '#e11d48', fillOpacity: 0.06 }).addTo(map)
+      L.marker([delivery.shopLat, delivery.shopLng], { icon: shopIcon(L) }).addTo(map)
+      if (pin) {
+        markerObj.current = L.marker([pin.lat, pin.lng], { draggable: true, icon: pinIcon(L) }).addTo(map)
+        markerObj.current.on('dragend', () => { const ll = markerObj.current.getLatLng(); setPin({ lat: ll.lat, lng: ll.lng }) })
+      }
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      map.on('click', (e: any) => {
+        const ll = e.latlng
+        if (!markerObj.current) {
+          markerObj.current = L.marker(ll, { draggable: true, icon: pinIcon(L) }).addTo(map)
+          markerObj.current.on('dragend', () => { const p = markerObj.current.getLatLng(); setPin({ lat: p.lat, lng: p.lng }) })
+        } else markerObj.current.setLatLng(ll)
+        setPin({ lat: ll.lat, lng: ll.lng })
+      })
+      mapObj.current = map
+      setTimeout(() => map.invalidateSize(), 120)
+    })
+    return () => {
+      cancelled = true
+      if (mapObj.current) { mapObj.current.remove(); mapObj.current = null; markerObj.current = null }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, deliveryMode, delivery.enabled])
+
+  function useCurrentLocation() {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) { setErr('อุปกรณ์ไม่รองรับการระบุตำแหน่งค่ะ'); return }
+    setGeoBusy(true); setErr('')
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setGeoBusy(false)
+        const ll = { lat: pos.coords.latitude, lng: pos.coords.longitude }
+        setPin(ll)
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const L = (window as any).L
+        if (mapObj.current && L) {
+          mapObj.current.setView([ll.lat, ll.lng], 15)
+          if (!markerObj.current) {
+            markerObj.current = L.marker(ll, { draggable: true, icon: pinIcon(L) }).addTo(mapObj.current)
+            markerObj.current.on('dragend', () => { const p = markerObj.current.getLatLng(); setPin({ lat: p.lat, lng: p.lng }) })
+          } else markerObj.current.setLatLng(ll)
+        }
+      },
+      () => { setGeoBusy(false); setErr('ขออนุญาตเข้าถึงตำแหน่งไม่สำเร็จ กรุณาปักหมุดเองบนแผนที่ค่ะ') },
+      { enableHighAccuracy: true, timeout: 10000 },
+    )
+  }
+
   // นับถอยหลัง hold 10 นาที (ปล่อยให้ติดลบได้ เพื่อเผื่อเวลา grace หลังหมดเวลา)
   useEffect(() => {
     if (step !== 'pay' || !hold) return
@@ -139,6 +255,7 @@ export default function BookingClient({
 
   function resetToSearch() {
     setStep('search'); setHold(null); setSelected(null); setSlipB64(''); setSlipPreview(''); setResult(null); setErr('')
+    setDeliveryMode('shop'); setPin(null); setPlaceName(''); setWantDropoff(true); setWantPickup(false)
   }
 
   function applyPreset(startOffset: number, len: number) {
@@ -171,16 +288,27 @@ export default function BookingClient({
     setErr('')
     if (name.trim().length < 2) { setErr('กรุณากรอกชื่อ-นามสกุลค่ะ'); return }
     if (phone.replace(/\D/g, '').length < 9) { setErr('กรุณากรอกเบอร์โทรให้ถูกต้องค่ะ'); return }
+    if (deliveryMode === 'offsite') {
+      if (!pin) { setErr('กรุณาปักหมุดจุดรับรถบนแผนที่ค่ะ'); return }
+      if (outOfRange) { setErr(`จุดที่เลือกอยู่นอกเขตบริการ (เกิน ${delivery.radiusKm} กม.) กรุณาเลือกจุดใกล้ร้านค่ะ`); return }
+      if (!wantDropoff && !wantPickup) { setErr('เลือกบริการส่งรถ หรือรับรถคืน อย่างน้อย 1 อย่างค่ะ'); return }
+    }
     setBusy(true)
     const res = await confirmAction({
       branchId, brand: selected.brand, model: selected.model, from: fromISO, to: toISO,
       customer: { name, phone, province, note },
+      delivery: deliveryMode === 'offsite' && pin
+        ? { dropoff: wantDropoff, pickup: wantPickup, lat: pin.lat, lng: pin.lng, placeName }
+        : null,
     })
     setBusy(false)
     if (!res.ok) {
       if (res.error === 'MODEL_FULL' || res.error === 'BIKE_TAKEN') { setErr('ขออภัยค่ะ รุ่นนี้เพิ่งเต็มพอดี กรุณาเลือกรุ่นอื่น'); setStep('select'); setSelected(null); return }
       if (res.error === 'promptpay_not_set') { setErr('ร้านยังไม่ได้ตั้งค่าการรับเงิน กรุณาติดต่อแอดมินค่ะ'); return }
       if (res.error === 'booking_disabled') { setErr('ขณะนี้ยังไม่เปิดให้จองออนไลน์ค่ะ'); return }
+      if (res.error === 'delivery_out_of_range') { setErr(`จุดที่เลือกอยู่นอกเขตบริการ (เกิน ${delivery.radiusKm} กม.) ค่ะ`); return }
+      if (res.error === 'delivery_no_pin') { setErr('กรุณาปักหมุดจุดรับรถบนแผนที่ค่ะ'); return }
+      if (res.error === 'delivery_disabled') { setErr('ขณะนี้ยังไม่เปิดบริการส่งถึงที่ค่ะ'); return }
       setErr('ยืนยันจองไม่สำเร็จ กรุณาลองใหม่อีกครั้งค่ะ'); return
     }
     setHold({ ref: res.ref, expires_at: res.expires_at, fee: res.fee }); setStep('pay')
@@ -438,6 +566,21 @@ export default function BookingClient({
       {/* ── 3. กรอกข้อมูล ── */}
       {step === 'form' && selected && (
         <>
+          <style dangerouslySetInnerHTML={{ __html: `
+            .kdopt-row { display:flex; gap:10px; }
+            .kdopt { flex:1; background:#fff; border:2px solid var(--border); border-radius:12px; padding:12px 10px; text-align:center; cursor:pointer; }
+            .kdopt.on { border-color:var(--red); background:#fff5f7; }
+            .kdopt-t { font-size:14px; font-weight:800; color:var(--text); }
+            .kdopt-d { font-size:12px; color:var(--text2); margin-top:2px; }
+            .kmap-box { width:100%; height:260px; border-radius:12px; overflow:hidden; border:1px solid var(--border); background:#e5e7eb; }
+            .kmap-box .leaflet-container { height:100%; width:100%; }
+            .kdist { margin-top:8px; font-size:13px; font-weight:600; padding:8px 10px; border-radius:8px; line-height:1.5; }
+            .kdist.ok { background:#ecfdf5; color:#047857; }
+            .kdist.bad { background:#fef2f2; color:#b91c1c; }
+            .kchk { display:flex; align-items:center; gap:10px; padding:10px 0; font-size:14px; color:var(--text); border-top:1px solid #f1f1f1; cursor:pointer; }
+            .kchk input { width:20px; height:20px; accent-color:var(--red); flex-shrink:0; }
+            .btn-light { background:var(--border); color:var(--text); }
+          ` }} />
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '12px 12px 0' }}>
             <button className="app-header-back" style={{ background: 'var(--border)', color: 'var(--text)' }} onClick={() => { setStep('select'); setErr('') }}>←</button>
             <div style={{ fontSize: 13, color: 'var(--text2)' }}>กรอกข้อมูลผู้เช่า</div>
@@ -446,8 +589,62 @@ export default function BookingClient({
             <div className="info-row"><span className="info-key">รุ่น</span><span className="info-val">{selected.brand} {selected.model}</span></div>
             <div className="info-row"><span className="info-key">รับ–คืน</span><span className="info-val" style={{ fontSize: 12 }}>{fmtDt(fromISO)}<br />→ {fmtDt(toISO)}</span></div>
             <div className="info-row"><span className="info-key">ค่าเช่า ({days} วัน)</span><span className="info-val">฿{selected.total.toLocaleString()}</span></div>
+            {deliveryFeeTotal > 0 && (
+              <div className="info-row"><span className="info-key">ค่าบริการส่ง</span><span className="info-val">฿{deliveryFeeTotal.toLocaleString()} <span style={{ fontSize: 11, color: 'var(--gray)' }}>(จ่ายหน้างาน)</span></span></div>
+            )}
             <div className="info-row"><span className="info-key">ค่าจองวันนี้</span><span className="info-val" style={{ color: 'var(--red)' }}>฿{fee.toLocaleString()}</span></div>
           </div>
+
+          {/* วิธีรับรถ: ที่ร้าน (ฟรี) / ส่งถึงที่ (ปักหมุด จำกัดรัศมี ค่าบริการเก็บหน้างาน) */}
+          {delivery.enabled && (
+            <div className="card">
+              <div className="card-title">วิธีรับ–คืนรถ</div>
+              <div className="kdopt-row">
+                <button type="button" className={`kdopt ${deliveryMode === 'shop' ? 'on' : ''}`} onClick={() => setDeliveryMode('shop')}>
+                  <div className="kdopt-t">🏪 รับที่ร้าน</div><div className="kdopt-d">ฟรี</div>
+                </button>
+                <button type="button" className={`kdopt ${deliveryMode === 'offsite' ? 'on' : ''}`} onClick={() => setDeliveryMode('offsite')}>
+                  <div className="kdopt-t">🛵 รับ–ส่งถึงที่</div><div className="kdopt-d">+฿{delivery.fee.toLocaleString()}/เที่ยว</div>
+                </button>
+              </div>
+
+              {deliveryMode === 'offsite' && (
+                <div style={{ marginTop: 12 }}>
+                  <div style={{ fontSize: 13, color: 'var(--text2)', marginBottom: 8 }}>ปักหมุดจุดรับรถ (ในรัศมี {delivery.radiusKm} กม.จากร้าน) แล้วเลือกบริการ</div>
+                  <div ref={mapRef} className="kmap-box" />
+                  <button type="button" className="btn btn-light" style={{ marginTop: 8 }} disabled={geoBusy} onClick={useCurrentLocation}>
+                    {geoBusy ? 'กำลังหาตำแหน่ง…' : '📍 ใช้ตำแหน่งปัจจุบัน'}
+                  </button>
+
+                  {pin && (
+                    <div className={`kdist ${outOfRange ? 'bad' : 'ok'}`}>
+                      {outOfRange
+                        ? `❌ ห่างจากร้าน ${distFromShop!.toFixed(1)} กม. — เกินเขตบริการ ${delivery.radiusKm} กม. (เลือกจุดใกล้ร้าน หรือเปลี่ยนเป็นรับที่ร้าน)`
+                        : `✅ ห่างจากร้าน ${distFromShop!.toFixed(1)} กม. — อยู่ในเขตบริการ`}
+                    </div>
+                  )}
+
+                  <div className="field-row" style={{ marginTop: 10 }}>
+                    <label className="field-label">ชื่อสถานที่ (ช่วยให้คนขับหาเจอ)</label>
+                    <input className="field-input" value={placeName} onChange={e => setPlaceName(e.target.value)} placeholder="เช่น ชื่อโรงแรม/คอนโด/จุดนัด" />
+                  </div>
+
+                  <label className="kchk">
+                    <input type="checkbox" checked={wantDropoff} onChange={e => setWantDropoff(e.target.checked)} />
+                    <span>ส่งรถไปให้ที่จุดนี้ <b>(+฿{delivery.fee.toLocaleString()})</b></span>
+                  </label>
+                  <label className="kchk">
+                    <input type="checkbox" checked={wantPickup} onChange={e => setWantPickup(e.target.checked)} />
+                    <span>มารับรถคืนที่จุดนี้ <b>(+฿{delivery.fee.toLocaleString()})</b></span>
+                  </label>
+                  <div style={{ fontSize: 12, color: 'var(--gray)', marginTop: 4, lineHeight: 1.5 }}>
+                    💰 ค่าบริการรวม <b style={{ color: 'var(--red)' }}>฿{deliveryFeeTotal.toLocaleString()}</b> เก็บตอนรับรถ (ไม่รวมในค่าจองออนไลน์)
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="card">
             <div className="field-row">
               <label className="field-label">ชื่อ–นามสกุล *</label>
@@ -468,8 +665,15 @@ export default function BookingClient({
             <div style={{ fontSize: 12, color: 'var(--gray)', margin: '4px 0 12px', lineHeight: 1.5 }}>
               📌 เตรียม <b>บัตรประชาชน</b> และ <b>ใบขับขี่</b> ตัวจริงมาแสดงวันรับรถค่ะ
             </div>
-            <button className="btn btn-primary" disabled={busy} onClick={doConfirm}>
-              {busy ? 'กำลังยืนยัน…' : `ยืนยันจอง — จ่ายค่าจอง ฿${fee.toLocaleString()}`}
+            <button
+              className="btn btn-primary"
+              disabled={busy || (deliveryMode === 'offsite' && (!pin || outOfRange || (!wantDropoff && !wantPickup)))}
+              onClick={doConfirm}
+            >
+              {busy ? 'กำลังยืนยัน…'
+                : deliveryMode === 'offsite' && outOfRange ? 'จุดส่งเกินเขตบริการ'
+                : deliveryMode === 'offsite' && !pin ? 'ปักหมุดจุดรับรถก่อน'
+                : `ยืนยันจอง — จ่ายค่าจอง ฿${fee.toLocaleString()}`}
             </button>
           </div>
         </>

@@ -13,6 +13,14 @@ type Admin = SupabaseClient<any, any, any>
 export const MAX_WEB_DAYS = 7
 const HOLD_TTL_MINUTES = 10
 
+export type WebDeliveryConfig = {
+  enabled: boolean
+  fee: number
+  radiusKm: number
+  shopLat: number | null
+  shopLng: number | null
+}
+
 export type WebBranch = {
   branchId: string
   name: string
@@ -20,6 +28,17 @@ export type WebBranch = {
   fee: number
   promptpayReady: boolean
   qrImageUrl: string | null
+  delivery: WebDeliveryConfig
+}
+
+// ระยะทางเส้นตรง (กม.) ระหว่าง 2 พิกัด — Haversine (ใช้วัดว่าจุดส่งอยู่ในรัศมีบริการไหม)
+export function distanceKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6371
+  const toRad = (d: number) => (d * Math.PI) / 180
+  const dLat = toRad(lat2 - lat1)
+  const dLng = toRad(lng2 - lng1)
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2
+  return 2 * R * Math.asin(Math.sqrt(a))
 }
 
 export type WebBike = {
@@ -61,11 +80,13 @@ function genRef() {
 export async function resolveWebBranch(admin: Admin, slug: string): Promise<WebBranch | null> {
   const { data } = await admin
     .from('branch_settings')
-    .select('branch_id, web_booking_enabled, web_booking_fee, promptpay_id, web_qr_url')
+    .select('branch_id, web_booking_enabled, web_booking_fee, promptpay_id, web_qr_url, delivery_enabled, delivery_fee, delivery_radius_km, shop_lat, shop_lng')
     .eq('web_slug', slug)
     .maybeSingle()
   if (!data?.branch_id) return null
   const { data: br } = await admin.from('branches').select('name').eq('id', data.branch_id).maybeSingle()
+  const shopLat = data.shop_lat != null ? Number(data.shop_lat) : null
+  const shopLng = data.shop_lng != null ? Number(data.shop_lng) : null
   return {
     branchId: data.branch_id,
     name: br?.name ?? '',
@@ -73,6 +94,14 @@ export async function resolveWebBranch(admin: Admin, slug: string): Promise<WebB
     fee: Number(data.web_booking_fee ?? 49),
     promptpayReady: !!(data.promptpay_id || data.web_qr_url),
     qrImageUrl: data.web_qr_url ?? null,
+    delivery: {
+      // เปิดบริการส่งเฉพาะเมื่อ "เปิดสวิตช์ + มีพิกัดร้าน" (ไม่งั้นวัดระยะไม่ได้)
+      enabled: data.delivery_enabled === true && shopLat != null && shopLng != null,
+      fee: Number(data.delivery_fee ?? 0),
+      radiusKm: Number(data.delivery_radius_km ?? 0),
+      shopLat,
+      shopLng,
+    },
   }
 }
 
@@ -135,6 +164,15 @@ export type CreateHoldResult =
   | { ok: true; ref: string; hold_id: string; expires_at: string; fee: number; qr_url: string }
   | { ok: false; status: number; error: string }
 
+// บริการรับ-ส่งถึงที่ (ลูกค้าปักหมุด 1 จุด เลือกส่ง/รับคืน ได้อิสระ) — ค่าบริการเก็บหน้างาน
+export type WebDeliveryInput = {
+  dropoff: boolean   // ส่งรถไปให้ที่จุดนี้
+  pickup: boolean    // มารับรถคืนที่จุดนี้
+  lat: number
+  lng: number
+  placeName: string
+}
+
 export async function createWebHold(admin: Admin, p: {
   branchId: string
   brand: string
@@ -142,6 +180,7 @@ export async function createWebHold(admin: Admin, p: {
   from: string
   to: string
   customer: HoldCustomer
+  delivery?: WebDeliveryInput | null
   lineUserId?: string | null
   lang?: string
   origin: string
@@ -159,12 +198,41 @@ export async function createWebHold(admin: Admin, p: {
 
   const { data: settings } = await admin
     .from('branch_settings')
-    .select('web_booking_enabled, promptpay_id, web_booking_fee, web_qr_url')
+    .select('web_booking_enabled, promptpay_id, web_booking_fee, web_qr_url, delivery_enabled, delivery_fee, delivery_radius_km, shop_lat, shop_lng')
     .eq('branch_id', p.branchId)
     .maybeSingle()
   if (settings?.web_booking_enabled !== true) return { ok: false, status: 403, error: 'booking_disabled' }
   if (!settings.promptpay_id && !settings.web_qr_url) return { ok: false, status: 503, error: 'promptpay_not_set' }
   const fee = Number(settings.web_booking_fee ?? 49)
+
+  // ── บริการรับ-ส่งถึงที่: ตรวจสิทธิ์ + ระยะ (เซิร์ฟเวอร์ตัดสินเอง ไม่เชื่อค่าจากเบราว์เซอร์) ──
+  let deliveryPayload: {
+    type: 'offsite'; lat: number; lng: number; place_name: string | null
+    dropoff: boolean; pickup: boolean; distance_km: number; fee: number
+  } | null = null
+  if (p.delivery && (p.delivery.dropoff || p.delivery.pickup)) {
+    const shopLat = settings.shop_lat != null ? Number(settings.shop_lat) : null
+    const shopLng = settings.shop_lng != null ? Number(settings.shop_lng) : null
+    if (settings.delivery_enabled !== true || shopLat == null || shopLng == null) {
+      return { ok: false, status: 400, error: 'delivery_disabled' }
+    }
+    const lat = Number(p.delivery.lat)
+    const lng = Number(p.delivery.lng)
+    if (!isFinite(lat) || !isFinite(lng) || (lat === 0 && lng === 0)) {
+      return { ok: false, status: 400, error: 'delivery_no_pin' }
+    }
+    const radiusKm = Number(settings.delivery_radius_km ?? 0)
+    const dist = distanceKm(shopLat, shopLng, lat, lng)
+    if (radiusKm > 0 && dist > radiusKm) return { ok: false, status: 400, error: 'delivery_out_of_range' }
+    const unitFee = Number(settings.delivery_fee ?? 0)
+    const totalFee = (p.delivery.dropoff ? unitFee : 0) + (p.delivery.pickup ? unitFee : 0)
+    deliveryPayload = {
+      type: 'offsite', lat, lng,
+      place_name: p.delivery.placeName ? String(p.delivery.placeName).trim().slice(0, 200) : null,
+      dropoff: !!p.delivery.dropoff, pickup: !!p.delivery.pickup,
+      distance_km: Math.round(dist * 100) / 100, fee: totalFee,
+    }
+  }
 
   // เช็กว่างครั้งสุดท้าย + ดึงราคา/รุ่นที่ผ่านตัวค้นหา (resolved rate ตรงกับที่โชว์ลูกค้า)
   const search = await searchAvailableForWeb(admin, p.branchId, p.from, p.to)
@@ -191,6 +259,7 @@ export async function createWebHold(admin: Admin, p: {
       total_days: group.days,
       total_amount: group.total,
     },
+    delivery: deliveryPayload,
     lang: p.lang || 'th',
     booking_fee: fee,
   }

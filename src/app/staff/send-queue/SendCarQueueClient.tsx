@@ -84,6 +84,16 @@ export default function SendCarQueueClient({ jobs }: { jobs: any[] }) {
           ? `⚠️ รุ่นเดิม: ${b.original_requested_brand} ${b.original_requested_model} → เปลี่ยนเป็น: ${b.requested_brand} ${b.requested_model}${b.reassign_reason ? ` (${b.reassign_reason})` : ''}`
           : undefined
         const blacklistNote = b.blacklist_watch ? `🔍 เฝ้าระวัง — ${b.blacklist_watch_reason ?? 'ตรงกับแบล็คลิสต์'}` : undefined
+        // บริการรับ-ส่งถึงที่ (จองออนไลน์): ป้ายชนิดบริการ + ลิงก์นำทางจากพิกัดที่ลูกค้าปัก
+        const dinfo = b.delivery_type === 'offsite' ? (b.web_payload?.delivery ?? null) : null
+        const svcLabel = dinfo
+          ? [dinfo.dropoff ? 'ส่งรถถึงที่' : null, dinfo.pickup ? 'รับรถคืนถึงที่' : null].filter(Boolean).join(' + ') || 'ส่งถึงที่'
+          : 'ส่งนอกสถานที่'
+        const deliveryNote = b.delivery_type === 'offsite'
+          ? `🛵 ${svcLabel} — ${b.delivery_address || 'ไม่ระบุที่อยู่'}${dinfo?.fee ? ` · ค่าบริการ ฿${Number(dinfo.fee).toLocaleString()} (เก็บหน้างาน)` : ''}`
+          : undefined
+        const mapHref = dinfo?.lat != null && dinfo?.lng != null
+          ? `https://www.google.com/maps?q=${dinfo.lat},${dinfo.lng}` : undefined
         return (
           <JobCard
             key={b.id}
@@ -95,9 +105,10 @@ export default function SendCarQueueClient({ jobs }: { jobs: any[] }) {
             badgeColor={overdue ? '#dc2626' : today ? '#111827' : '#374151'}
             meta1={`👤 ${b.customer_name}${b.customer_phone ? ` • ${b.customer_phone}` : ''}`}
             meta2={`📅 รับรถ ${fmtDate(b.start_datetime)} ${fmtTime(b.start_datetime)} น. • ${b.total_days} วัน`}
-            meta3={b.delivery_type === 'offsite' ? `🛵 ส่งนอกสถานที่ — ${b.delivery_address || 'ไม่ระบุที่อยู่'}` : undefined}
+            meta3={deliveryNote}
             meta4={reassignNote}
             meta5={blacklistNote}
+            mapHref={mapHref}
             href={`/staff/assign/${b.id}`} btnColor="#111827"
             editHref={`/staff/booking/edit/${b.id}`}
             cardHref={bike?.id ? `/staff/bikes/${bike.id}/menu` : undefined}

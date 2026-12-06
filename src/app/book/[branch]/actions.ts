@@ -7,6 +7,7 @@ import {
   createWebHold,
   submitWebSlip,
   type HoldCustomer,
+  type WebDeliveryInput,
 } from '@/lib/booking/service'
 
 // ค้นรถว่าง (เช็กสวิตช์สาขาก่อน)
@@ -29,6 +30,7 @@ export async function confirmAction(input: {
   from: string
   to: string
   customer: HoldCustomer
+  delivery?: WebDeliveryInput | null
   lineUserId?: string | null
 }) {
   const admin = createAdminClient()

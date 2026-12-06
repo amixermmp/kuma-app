@@ -41,7 +41,7 @@ export function JobCard({
   dotColor, title, badge, badgeBg, badgeColor,
   meta1, meta2, meta3, meta4, meta5, statusLabel, statusBg, statusColor,
   href, btnColor, btnLabel, contractHref, extendHref, swapHref, editHref, convertMonthlyHref, cardHref, onCancel, cancelDisabled,
-  photoUrl, bikeColor, isLocked, onToggleLock, lockLoading,
+  photoUrl, bikeColor, isLocked, onToggleLock, lockLoading, mapHref,
 }: {
   dotColor: string; title: string
   badge: string; badgeBg: string; badgeColor: string
@@ -61,6 +61,7 @@ export function JobCard({
   isLocked?: boolean
   onToggleLock?: () => void
   lockLoading?: boolean
+  mapHref?: string
 }) {
   const router = useRouter()
   const showThumb = photoUrl !== undefined || bikeColor !== undefined
@@ -121,6 +122,15 @@ export function JobCard({
             }}>{statusLabel}</span>
           )}
           <div style={{ display: 'flex', gap: '6px' }} onClick={e => e.stopPropagation()}>
+            {mapHref && (
+              <a href={mapHref} target="_blank" rel="noopener noreferrer" style={{
+                fontSize: '12px', fontWeight: 700, padding: '6px 10px', borderRadius: '8px',
+                background: '#ecfdf5', color: '#047857', textDecoration: 'none',
+                border: '1px solid #a7f3d0',
+              }}>
+                🗺️ นำทาง
+              </a>
+            )}
             {onCancel && (
               <button onClick={onCancel} disabled={cancelDisabled} style={{
                 fontSize: '12px', fontWeight: 700, padding: '6px 10px', borderRadius: '8px',
