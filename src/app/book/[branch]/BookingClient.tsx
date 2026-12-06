@@ -602,7 +602,7 @@ export default function BookingClient({
                   <div className="kdopt-t">🏪 รับที่ร้าน</div><div className="kdopt-d">ฟรี</div>
                 </button>
                 <button type="button" className={`kdopt ${deliveryMode === 'offsite' ? 'on' : ''}`} onClick={() => setDeliveryMode('offsite')}>
-                  <div className="kdopt-t">🛵 รับ–ส่งถึงที่</div><div className="kdopt-d">+฿{delivery.fee.toLocaleString()}/เที่ยว</div>
+                  <div className="kdopt-t">🛵 จัดส่งถึงที่</div><div className="kdopt-d">+฿{delivery.fee.toLocaleString()}/เที่ยว</div>
                 </button>
               </div>
 
