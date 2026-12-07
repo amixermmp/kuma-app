@@ -59,6 +59,7 @@ export default async function BookPage({ params }: { params: { branch: string } 
       fleet={fleet}
       delivery={branch.delivery}
       reviewPhotos={reviewPhotos}
+      shopAddress={branch.address}
       slug={params.branch}
     />
   )

@@ -28,6 +28,7 @@ export type WebBranch = {
   fee: number
   promptpayReady: boolean
   qrImageUrl: string | null
+  address: string | null
   delivery: WebDeliveryConfig
 }
 
@@ -83,7 +84,7 @@ function genRef() {
 export async function resolveWebBranch(admin: Admin, slug: string): Promise<WebBranch | null> {
   const { data } = await admin
     .from('branch_settings')
-    .select('branch_id, web_booking_enabled, web_booking_fee, promptpay_id, web_qr_url, delivery_enabled, delivery_fee, delivery_radius_km, shop_lat, shop_lng')
+    .select('branch_id, web_booking_enabled, web_booking_fee, promptpay_id, web_qr_url, receipt_address, delivery_enabled, delivery_fee, delivery_radius_km, shop_lat, shop_lng')
     .eq('web_slug', slug)
     .maybeSingle()
   if (!data?.branch_id) return null
@@ -97,6 +98,7 @@ export async function resolveWebBranch(admin: Admin, slug: string): Promise<WebB
     fee: Number(data.web_booking_fee ?? 49),
     promptpayReady: !!(data.promptpay_id || data.web_qr_url),
     qrImageUrl: data.web_qr_url ?? null,
+    address: data.receipt_address ?? null,
     delivery: {
       // เปิดบริการส่งเฉพาะเมื่อ "เปิดสวิตช์ + มีพิกัดร้าน" (ไม่งั้นวัดระยะไม่ได้)
       enabled: data.delivery_enabled === true && shopLat != null && shopLng != null,

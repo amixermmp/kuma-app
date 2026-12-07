@@ -159,8 +159,8 @@ function shopIcon(L: any) {
 }
 
 export default function BookingClient({
-  branchId, branchName, fee, qrImageUrl, fleet, delivery, reviewPhotos, slug,
-}: { branchId: string; branchName: string; fee: number; promptpayReady: boolean; qrImageUrl?: string | null; fleet: FleetModel[]; delivery: WebDeliveryConfig; reviewPhotos?: string[] | null; slug: string }) {
+  branchId, branchName, fee, qrImageUrl, fleet, delivery, reviewPhotos, shopAddress, slug,
+}: { branchId: string; branchName: string; fee: number; promptpayReady: boolean; qrImageUrl?: string | null; fleet: FleetModel[]; delivery: WebDeliveryConfig; reviewPhotos?: string[] | null; shopAddress?: string | null; slug: string }) {
   // null = ยังไม่ตั้งในหลังบ้าน → ใช้รูปตั้งต้นในโค้ด; [] = ตั้งเป็นว่าง → ซ่อนแถบรูปรีวิว
   const reviewImgs = reviewPhotos ?? REVIEW_PHOTOS
   const [step, setStep] = useState<Step>('search')
@@ -744,11 +744,16 @@ export default function BookingClient({
       {step === 'form' && selected && (
         <>
           <style dangerouslySetInnerHTML={{ __html: `
-            .kdopt-row { display:flex; gap:10px; }
-            .kdopt { flex:1; background:#fff; border:2px solid var(--border); border-radius:12px; padding:12px 10px; text-align:center; cursor:pointer; }
-            .kdopt.on { border-color:var(--red); background:#fff5f7; }
-            .kdopt-t { font-size:14px; font-weight:800; color:var(--text); display:inline-flex; align-items:center; justify-content:center; gap:5px; }
-            .kdopt-d { font-size:12px; color:var(--text2); margin-top:2px; }
+            .kdopt2-list { display:flex; flex-direction:column; gap:10px; }
+            .kdopt2 { display:flex; align-items:center; gap:12px; width:100%; text-align:left; background:#fff; border:1.5px solid var(--border); border-radius:14px; padding:13px 14px; cursor:pointer; transition:border-color .15s, background .15s; }
+            .kdopt2.on { border-color:var(--red); background:#fff5f7; }
+            .kdopt2-ic { flex-shrink:0; width:42px; height:42px; border-radius:11px; background:#f3f4f6; display:flex; align-items:center; justify-content:center; color:var(--text2); }
+            .kdopt2.on .kdopt2-ic { background:var(--red); color:#fff; }
+            .kdopt2-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+            .kdopt2-t { font-size:14.5px; font-weight:800; color:var(--text); }
+            .kdopt2-d { font-size:12px; color:var(--text2); line-height:1.45; overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+            .kdopt2-right { flex-shrink:0; font-size:13px; font-weight:800; color:var(--text2); align-self:flex-start; }
+            .kdopt2-right.free { color:#059669; }
             .kicx { vertical-align:-0.18em; margin-right:5px; }
             .kmap-box { width:100%; height:260px; border-radius:12px; overflow:hidden; border:1px solid var(--border); background:#e5e7eb; }
             .kmap-box .leaflet-container { height:100%; width:100%; }
@@ -819,13 +824,23 @@ export default function BookingClient({
           {/* วิธีรับรถ: ที่ร้าน (ฟรี) / ส่งถึงที่ (ปักหมุด จำกัดรัศมี ค่าบริการเก็บหน้างาน) */}
           {delivery.enabled && (
             <div className="card">
-              <div className="card-title">วิธีรับ–คืนรถ</div>
-              <div className="kdopt-row">
-                <button type="button" className={`kdopt ${deliveryMode === 'shop' ? 'on' : ''}`} onClick={() => setDeliveryMode('shop')}>
-                  <div className="kdopt-t"><Icon name="store" size={16} /> รับที่ร้าน</div><div className="kdopt-d">ฟรี</div>
+              <div className="card-title">รับและคืนรถที่ไหน</div>
+              <div className="kdopt2-list">
+                <button type="button" className={`kdopt2 ${deliveryMode === 'shop' ? 'on' : ''}`} onClick={() => setDeliveryMode('shop')}>
+                  <span className="kdopt2-ic"><Icon name={deliveryMode === 'shop' ? 'check' : 'store'} size={20} /></span>
+                  <span className="kdopt2-main">
+                    <span className="kdopt2-t">ที่ร้าน</span>
+                    <span className="kdopt2-d">{shopAddress || 'รับรถเองที่หน้าร้าน'}</span>
+                  </span>
+                  <span className="kdopt2-right free">ฟรี</span>
                 </button>
-                <button type="button" className={`kdopt ${deliveryMode === 'offsite' ? 'on' : ''}`} onClick={() => setDeliveryMode('offsite')}>
-                  <div className="kdopt-t"><Icon name="scooter" size={16} /> จัดส่งถึงที่</div><div className="kdopt-d">+฿{delivery.fee.toLocaleString()}/เที่ยว</div>
+                <button type="button" className={`kdopt2 ${deliveryMode === 'offsite' ? 'on' : ''}`} onClick={() => setDeliveryMode('offsite')}>
+                  <span className="kdopt2-ic"><Icon name={deliveryMode === 'offsite' ? 'check' : 'scooter'} size={20} /></span>
+                  <span className="kdopt2-main">
+                    <span className="kdopt2-t">รับ–ส่งรถถึงที่</span>
+                    <span className="kdopt2-d">ค้นหา/ปักหมุดสถานที่ · ค่าบริการคิดตามระยะทาง</span>
+                  </span>
+                  <span className="kdopt2-right">ตามระยะ</span>
                 </button>
               </div>
 
