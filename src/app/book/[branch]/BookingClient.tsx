@@ -709,13 +709,14 @@ export default function BookingClient({
             .kterms-sum-h { font-weight:800; font-size:13.5px; display:flex; align-items:center; margin-bottom:6px; color:var(--text); }
             .kterms-sum ul { margin:0; padding-left:18px; }
             .kterms-sum li { font-size:12.5px; color:var(--text2); line-height:1.7; }
-            .kterms-sum-link { display:inline-block; margin-top:8px; font-size:12.5px; color:var(--red); font-weight:700; text-decoration:none; }
-            .kagree { display:flex; gap:9px; align-items:flex-start; margin:4px 0 12px; cursor:pointer; font-size:13px; line-height:1.55; color:var(--text); }
-            .kagree input { width:18px; height:18px; margin-top:1px; flex-shrink:0; accent-color:var(--red); cursor:pointer; }
             .btn-primary:disabled { opacity:.5; cursor:not-allowed; }
-            .kagree-open { width:100%; margin:4px 0 12px; display:flex; align-items:center; justify-content:center; gap:7px; background:#fff5f7; border:1.5px solid #fecdd3; color:var(--red); font-weight:800; font-size:14px; border-radius:11px; padding:13px 12px; cursor:pointer; }
-            .kagree-done { margin:4px 0 12px; display:flex; align-items:center; gap:7px; background:#ecfdf5; border:1px solid #a7f3d0; color:#047857; font-weight:700; font-size:13.5px; border-radius:11px; padding:11px 12px; }
-            .kagree-review { margin-left:auto; background:none; border:none; color:#047857; font-weight:700; font-size:12.5px; text-decoration:underline; cursor:pointer; padding:0; }
+            .kagree-check { width:100%; margin:4px 0 12px; display:flex; align-items:center; gap:11px; text-align:left; background:#fff; border:1.5px solid #fecdd3; border-radius:12px; padding:13px 14px; cursor:pointer; }
+            .kagree-check.on { background:#ecfdf5; border-color:#a7f3d0; }
+            .kagree-box { flex-shrink:0; width:26px; height:26px; border-radius:7px; border:2px solid #fca5a5; background:#fff; display:flex; align-items:center; justify-content:center; color:#fff; }
+            .kagree-check.on .kagree-box { background:#059669; border-color:#059669; }
+            .kagree-txt { font-size:14px; font-weight:800; color:var(--text); line-height:1.3; }
+            .kagree-sub { display:block; font-size:12px; font-weight:600; color:var(--text2); margin-top:3px; }
+            .kagree-check.on .kagree-sub { color:#047857; }
             .kmodal-ov { position:fixed; inset:0; z-index:1000; background:rgba(15,23,42,.55); display:flex; align-items:flex-end; justify-content:center; padding:0; }
             .kmodal { width:100%; max-width:560px; max-height:92vh; background:#fff; border-radius:18px 18px 0 0; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 -8px 40px rgba(0,0,0,.3); }
             @media (min-width:600px){ .kmodal-ov { align-items:center; padding:16px; } .kmodal { border-radius:18px; } }
@@ -836,18 +837,18 @@ export default function BookingClient({
                 <li>น้ำมัน <b>95</b> รับเต็มถัง–คืนเต็มถัง · ใช้รถในระยะ <b>15 กม.</b> จากร้าน</li>
                 <li>เช่า 1 วัน = 24 ชม. · เกินเวลา <b>50 บาท/ชม.</b></li>
               </ul>
-              <a href={`/book/${slug}#terms`} target="_blank" rel="noopener noreferrer" className="kterms-sum-link">ดูเอกสาร &amp; เงื่อนไขทั้งหมด →</a>
             </div>
-            {agreeTerms ? (
-              <div className="kagree-done">
-                <Icon name="check" size={18} /> ยอมรับเงื่อนไข &amp; สัญญาเช่าแล้ว
-                <button type="button" className="kagree-review" onClick={() => { setContractRead(false); setContractOpen(true) }}>ดูอีกครั้ง</button>
-              </div>
-            ) : (
-              <button type="button" className="kagree-open" onClick={() => { setContractRead(false); setContractOpen(true) }}>
-                <Icon name="info" size={16} /> อ่านเงื่อนไข &amp; สัญญาเช่า ก่อนยืนยัน →
-              </button>
-            )}
+            <button
+              type="button"
+              className={`kagree-check ${agreeTerms ? 'on' : ''}`}
+              onClick={() => { setContractRead(false); setContractOpen(true) }}
+            >
+              <span className="kagree-box" aria-hidden="true">{agreeTerms && <Icon name="check" size={16} />}</span>
+              <span className="kagree-txt">
+                ฉันได้อ่านและยอมรับ <b>เงื่อนไข &amp; สัญญาเช่า</b>
+                <span className="kagree-sub">{agreeTerms ? 'แตะเพื่อดูอีกครั้ง' : 'แตะเพื่ออ่าน แล้วเลื่อนลงจนสุดเพื่อยืนยัน'}</span>
+              </span>
+            </button>
             <button
               className="btn btn-primary"
               disabled={busy || !agreeTerms || (deliveryMode === 'offsite' && (!pin || outOfRange))}
