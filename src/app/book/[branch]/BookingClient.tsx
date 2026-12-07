@@ -744,16 +744,14 @@ export default function BookingClient({
       {step === 'form' && selected && (
         <>
           <style dangerouslySetInnerHTML={{ __html: `
-            .kdopt2-list { display:flex; flex-direction:column; gap:10px; }
-            .kdopt2 { display:flex; align-items:center; gap:12px; width:100%; text-align:left; background:#fff; border:1.5px solid var(--border); border-radius:14px; padding:13px 14px; cursor:pointer; transition:border-color .15s, background .15s; }
-            .kdopt2.on { border-color:var(--red); background:#fff5f7; }
-            .kdopt2-ic { flex-shrink:0; width:42px; height:42px; border-radius:11px; background:#f3f4f6; display:flex; align-items:center; justify-content:center; color:var(--text2); }
-            .kdopt2.on .kdopt2-ic { background:var(--red); color:#fff; }
-            .kdopt2-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
-            .kdopt2-t { font-size:14.5px; font-weight:800; color:var(--text); }
-            .kdopt2-d { font-size:12px; color:var(--text2); line-height:1.45; overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
-            .kdopt2-right { flex-shrink:0; font-size:13px; font-weight:800; color:var(--text2); align-self:flex-start; }
-            .kdopt2-right.free { color:#059669; }
+            .kdeliv-head { display:flex; align-items:center; gap:12px; }
+            .kdeliv-head-main { flex:1; min-width:0; }
+            .kdeliv-sub { font-size:12.5px; color:var(--text2); line-height:1.45; margin-top:2px; }
+            .kswitch { flex-shrink:0; position:relative; width:48px; height:28px; border-radius:999px; border:none; background:#d1d5db; cursor:pointer; transition:background .18s; padding:0; }
+            .kswitch.on { background:var(--red); }
+            .kswitch-knob { position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.25); transition:transform .18s; }
+            .kswitch.on .kswitch-knob { transform:translateX(20px); }
+            .kpickup-note { display:flex; gap:8px; margin-top:12px; padding:11px 13px; background:#f8fafc; border:1px solid var(--border); border-radius:11px; font-size:12.5px; color:var(--text2); line-height:1.5; }
             .kicx { vertical-align:-0.18em; margin-right:5px; }
             .kmap-box { width:100%; height:260px; border-radius:12px; overflow:hidden; border:1px solid var(--border); background:#e5e7eb; }
             .kmap-box .leaflet-container { height:100%; width:100%; }
@@ -821,28 +819,31 @@ export default function BookingClient({
             <div className="info-row"><span className="info-key">ค่าจองวันนี้</span><span className="info-val" style={{ color: 'var(--red)' }}>฿{fee.toLocaleString()}</span></div>
           </div>
 
-          {/* วิธีรับรถ: ที่ร้าน (ฟรี) / ส่งถึงที่ (ปักหมุด จำกัดรัศมี ค่าบริการเก็บหน้างาน) */}
+          {/* วิธีรับรถ: ค่าเริ่มต้น=มารับที่ร้าน (พนักงานยืนยันตอนทำสัญญา) · เปิดสวิตช์=ส่งถึงที่ (ปักหมุด จำกัดรัศมี ค่าบริการเก็บหน้างาน) */}
           {delivery.enabled && (
             <div className="card">
-              <div className="card-title">รับและคืนรถที่ไหน</div>
-              <div className="kdopt2-list">
-                <button type="button" className={`kdopt2 ${deliveryMode === 'shop' ? 'on' : ''}`} onClick={() => setDeliveryMode('shop')}>
-                  <span className="kdopt2-ic"><Icon name={deliveryMode === 'shop' ? 'check' : 'store'} size={20} /></span>
-                  <span className="kdopt2-main">
-                    <span className="kdopt2-t">ที่ร้าน</span>
-                    <span className="kdopt2-d">{shopAddress || 'รับรถเองที่หน้าร้าน'}</span>
-                  </span>
-                  <span className="kdopt2-right free">ฟรี</span>
-                </button>
-                <button type="button" className={`kdopt2 ${deliveryMode === 'offsite' ? 'on' : ''}`} onClick={() => setDeliveryMode('offsite')}>
-                  <span className="kdopt2-ic"><Icon name={deliveryMode === 'offsite' ? 'check' : 'scooter'} size={20} /></span>
-                  <span className="kdopt2-main">
-                    <span className="kdopt2-t">รับ–ส่งรถถึงที่</span>
-                    <span className="kdopt2-d">ค้นหา/ปักหมุดสถานที่ · ค่าบริการคิดตามระยะทาง</span>
-                  </span>
-                  <span className="kdopt2-right">ตามระยะ</span>
+              <div className="kdeliv-head">
+                <div className="kdeliv-head-main">
+                  <div className="card-title" style={{ marginBottom: 0 }}>ให้ส่งรถถึงที่</div>
+                  <div className="kdeliv-sub">{deliveryMode === 'offsite' ? 'คิดค่าบริการตามระยะทาง เก็บตอนรับรถ' : 'ค่าเริ่มต้น: มารับรถเองที่ร้าน'}</div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={deliveryMode === 'offsite'}
+                  className={`kswitch ${deliveryMode === 'offsite' ? 'on' : ''}`}
+                  onClick={() => setDeliveryMode(deliveryMode === 'offsite' ? 'shop' : 'offsite')}
+                >
+                  <span className="kswitch-knob" aria-hidden="true" />
                 </button>
               </div>
+
+              {deliveryMode === 'shop' && (
+                <div className="kpickup-note">
+                  <Icon name="store" size={16} style={{ flexShrink: 0, marginTop: 1, color: 'var(--text2)' }} />
+                  <span>มารับรถเองที่ร้าน{shopAddress ? ` · ${shopAddress}` : ''} — จุดรับและเวลา พนักงานจะยืนยันอีกครั้งตอนทำสัญญาค่ะ</span>
+                </div>
+              )}
 
               {deliveryMode === 'offsite' && (
                 <div style={{ marginTop: 12 }}>
