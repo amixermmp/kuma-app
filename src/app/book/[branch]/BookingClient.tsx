@@ -179,6 +179,20 @@ export default function BookingClient({
   // ในเว็บคิดแค่ "ค่าส่งถึงที่"; ส่วนรับรถคืนลูกค้าแจ้งพนักงานหน้างาน (บวกอีก 70 ตอนรับรถ)
   const deliveryFeeTotal = deliveryMode === 'offsite' ? delivery.fee : 0
 
+  // Scroll reveal บนหน้า landing — IntersectionObserver ล้วน (ไม่เพิ่ม dependency) + เคารพ prefers-reduced-motion
+  useEffect(() => {
+    if (step !== 'search' || typeof IntersectionObserver === 'undefined') return
+    const els = Array.from(document.querySelectorAll('.kreveal'))
+    if (els.length === 0) return
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (e.isIntersecting) { e.target.classList.add('kin'); io.unobserve(e.target) }
+      }
+    }, { threshold: 0.12, rootMargin: '0px 0px -8% 0px' })
+    els.forEach(el => io.observe(el))
+    return () => io.disconnect()
+  }, [step])
+
   // โหลด Leaflet จาก CDN + สร้างแผนที่เมื่อเข้าโหมดส่งถึงที่ (ปัก/ลากหมุดได้ + วงรัศมีบริการ)
   useEffect(() => {
     if (step !== 'form' || deliveryMode !== 'offsite' || !delivery.enabled) return
@@ -389,7 +403,7 @@ export default function BookingClient({
         </header>
 
         {/* TRUST STATS */}
-        <section className="kstats">
+        <section className="kstats kreveal">
           <div><strong>{fleet.length}+</strong><span>รุ่นให้เลือก</span></div>
           <div><strong>100%</strong><span>จองจบในเว็บ</span></div>
           <div><strong>อัตโนมัติ</strong><span>ตรวจสลิปทันที</span></div>
@@ -397,7 +411,7 @@ export default function BookingClient({
         </section>
 
         {/* FLEET */}
-        <section id="fleet" className="ksec">
+        <section id="fleet" className="ksec kreveal">
           <div className="ksec-head">
             <h2>รถพร้อมเช่า</h2>
             <p>เลือกรุ่นที่ใช่ ราคาชัดเจนตั้งแต่แรก ไม่มีบวกเพิ่มทีหลัง</p>
@@ -417,7 +431,7 @@ export default function BookingClient({
         </section>
 
         {/* WHY US */}
-        <section id="why" className="ksec ksec-alt">
+        <section id="why" className="ksec ksec-alt kreveal">
           <div className="ksec-head"><h2>ทำไมเลือกเรา</h2><p>เช่ากับคุมะแล้วสบายใจ</p></div>
           <div className="kwhy">
             {[
@@ -436,7 +450,7 @@ export default function BookingClient({
         </section>
 
         {/* HOW TO */}
-        <section id="how" className="ksec">
+        <section id="how" className="ksec kreveal">
           <div className="ksec-head"><h2>จองง่าย 3 ขั้นตอน</h2><p>ใช้เวลาไม่ถึง 5 นาที</p></div>
           <div className="ksteps">
             {[
@@ -456,7 +470,7 @@ export default function BookingClient({
         </section>
 
         {/* REVIEWS */}
-        <section id="reviews" className="ksec ksec-alt">
+        <section id="reviews" className="ksec ksec-alt kreveal">
           <div className="ksec-head"><h2>รีวิวจากลูกค้า</h2><p>เสียงจริงจากผู้ใช้บริการ</p></div>
           <a href={GOOGLE.reviewsUrl} target="_blank" rel="noopener noreferrer" className="krating">
             <span className="krating-num">{GOOGLE.rating.toFixed(1)}</span>
@@ -478,7 +492,7 @@ export default function BookingClient({
         </section>
 
         {/* CONTACT */}
-        <section id="contact" className="ksec">
+        <section id="contact" className="ksec kreveal">
           <div className="ksec-head"><h2>ติดต่อร้าน</h2><p>สอบถาม/เช่าระยะยาว ทักได้เลย</p></div>
           <div className="kcontact">
             <div className="kcontact-info">
@@ -801,9 +815,14 @@ function StepBar({ step }: { step: Step }) {
 }
 
 // ───────────────────────── styles (landing) ─────────────────────────
-const styles = `
+const styles = `@import url('https://fonts.googleapis.com/css2?family=Trirong:wght@500;600;700;800&display=swap');
   .kw { max-width: 100%; margin: 0 auto; background: #fff; color: var(--text); scroll-behavior: smooth; overflow-x: hidden; }
   .kw * { box-sizing: border-box; }
+
+  /* LUXE — scroll reveal (IntersectionObserver เติมคลาส .kin ตอนเลื่อนเข้าจอ) */
+  .kreveal { opacity: 0; transform: translateY(26px); transition: opacity .7s cubic-bezier(.22,.61,.36,1), transform .7s cubic-bezier(.22,.61,.36,1); will-change: opacity, transform; }
+  .kreveal.kin { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) { .kreveal { opacity: 1 !important; transform: none !important; transition: none; } }
 
   /* NAV */
   .knav { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; justify-content: space-between;
@@ -828,7 +847,7 @@ const styles = `
   .khero::after { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 80% 20%, rgba(255,255,255,.18), transparent 45%); pointer-events: none; }
   .khero-inner { position: relative; max-width: 760px; margin: 0 auto; padding: 48px 20px 56px; text-align: center; }
   .kbadge { display: inline-block; background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.3); padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; }
-  .khero h1 { font-size: 34px; font-weight: 900; line-height: 1.15; margin: 16px 0 10px; }
+  .khero h1 { font-family: 'Trirong', Georgia, serif; font-size: 36px; font-weight: 800; line-height: 1.12; letter-spacing: .3px; margin: 16px 0 10px; }
   .khero p { font-size: 15px; opacity: .95; margin-bottom: 26px; }
   @media (min-width: 820px) { .khero h1 { font-size: 46px; } .khero-inner { padding: 70px 20px 80px; } }
 
@@ -851,7 +870,7 @@ const styles = `
   /* STATS */
   .kstats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1px; background: var(--border); border-bottom: 1px solid var(--border); }
   .kstats > div { background: #fff; padding: 20px 10px; text-align: center; }
-  .kstats strong { display: block; font-size: 24px; font-weight: 900; color: var(--red); }
+  .kstats strong { display: block; font-family: 'Trirong', Georgia, serif; font-size: 26px; font-weight: 800; color: var(--red); }
   .kstats span { font-size: 12px; color: var(--gray); }
   @media (min-width: 820px) { .kstats { grid-template-columns: repeat(4, 1fr); } }
 
@@ -860,13 +879,13 @@ const styles = `
   .ksec-alt { max-width: 100%; background: var(--gray-lt); }
   .ksec-alt > * { max-width: 1040px; margin-left: auto; margin-right: auto; }
   .ksec-head { text-align: center; margin-bottom: 30px; }
-  .ksec-head h2 { font-size: 26px; font-weight: 900; color: var(--text); }
+  .ksec-head h2 { font-family: 'Trirong', Georgia, serif; font-size: 28px; font-weight: 800; color: var(--text); letter-spacing: .2px; }
   .ksec-head p { font-size: 14px; color: var(--gray); margin-top: 6px; }
 
   /* FLEET */
   .kfleet { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
   .kfleet-card { background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 18px; text-align: center; transition: transform .15s, box-shadow .15s; }
-  .kfleet-card:hover { transform: translateY(-4px); box-shadow: 0 12px 30px rgba(0,0,0,.1); }
+  .kfleet-card:hover { transform: translateY(-6px); box-shadow: 0 16px 36px rgba(159,18,57,.12); border-color: #fecdd3; }
   .kfleet-emoji { font-size: 34px; }
   .kfleet-name { font-size: 15px; font-weight: 800; margin-top: 6px; }
   .kfleet-price { font-size: 22px; font-weight: 900; color: var(--red); margin: 10px 0 14px; }
@@ -891,7 +910,7 @@ const styles = `
 
   /* REVIEWS */
   .krating { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; margin: 0 auto 22px; padding: 12px 20px; max-width: 420px; background: #fff; border: 1px solid var(--border); border-radius: 999px; text-decoration: none; }
-  .krating-num { font-size: 26px; font-weight: 900; color: var(--text); }
+  .krating-num { font-family: 'Trirong', Georgia, serif; font-size: 28px; font-weight: 800; color: var(--text); }
   .krating-stars { color: #f59e0b; font-size: 20px; letter-spacing: 1px; }
   .krating-count { font-size: 13px; color: var(--gray); font-weight: 600; }
   .kreviews { display: grid; grid-template-columns: 1fr; gap: 14px; }
