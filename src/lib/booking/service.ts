@@ -279,7 +279,7 @@ export async function createWebHold(admin: Admin, p: {
       total_amount: group.total,
     },
     delivery: deliveryPayload,
-    terms: { accepted: true, accepted_at: new Date().toISOString(), version: 'bangsaen-1' },
+    terms: { accepted: true, accepted_at: new Date().toISOString(), version: 'bangsaen-contract-2026-12' },
     lang: p.lang || 'th',
     booking_fee: fee,
   }

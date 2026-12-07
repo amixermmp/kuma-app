@@ -5,6 +5,7 @@ import { bangkokToUTC, utcToBangkokLocal } from '@/lib/time'
 import { searchAction, confirmAction, slipAction } from './actions'
 import type { WebModel, WebDeliveryConfig } from '@/lib/booking/service'
 import { Icon, INLINE_IC } from './Icon'
+import { RENTAL_CONTRACT } from './rentalContract'
 
 type Step = 'search' | 'select' | 'form' | 'pay' | 'done'
 type Hold = { ref: string; expires_at: string; fee: number }
@@ -179,6 +180,9 @@ export default function BookingClient({
   const [note, setNote] = useState('')
   const [agreeTerms, setAgreeTerms] = useState(false)
   const [termsOpen, setTermsOpen] = useState(false)
+  const [contractOpen, setContractOpen] = useState(false)
+  const [contractRead, setContractRead] = useState(false)
+  const contractBodyRef = useRef<HTMLDivElement | null>(null)
 
   const [hold, setHold] = useState<Hold | null>(null)
   const [secsLeft, setSecsLeft] = useState(0)
@@ -216,6 +220,17 @@ export default function BookingClient({
     els.forEach(el => io.observe(el))
     return () => io.disconnect()
   }, [step])
+
+  // ถ้าเนื้อหาสัญญาสั้นพอจนไม่ต้องเลื่อน (จอใหญ่/zoom) ให้ถือว่าอ่านครบทันที กันปุ่มยินยอมถูกล็อกถาวร
+  useEffect(() => {
+    if (!contractOpen) { setContractRead(false); return }
+    const el = contractBodyRef.current
+    if (!el) return
+    const raf = requestAnimationFrame(() => {
+      if (el.scrollHeight <= el.clientHeight + 24) setContractRead(true)
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [contractOpen])
 
   // โหลด Leaflet จาก CDN + สร้างแผนที่เมื่อเข้าโหมดส่งถึงที่ (ปัก/ลากหมุดได้ + วงรัศมีบริการ)
   useEffect(() => {
@@ -698,6 +713,36 @@ export default function BookingClient({
             .kagree { display:flex; gap:9px; align-items:flex-start; margin:4px 0 12px; cursor:pointer; font-size:13px; line-height:1.55; color:var(--text); }
             .kagree input { width:18px; height:18px; margin-top:1px; flex-shrink:0; accent-color:var(--red); cursor:pointer; }
             .btn-primary:disabled { opacity:.5; cursor:not-allowed; }
+            .kagree-open { width:100%; margin:4px 0 12px; display:flex; align-items:center; justify-content:center; gap:7px; background:#fff5f7; border:1.5px solid #fecdd3; color:var(--red); font-weight:800; font-size:14px; border-radius:11px; padding:13px 12px; cursor:pointer; }
+            .kagree-done { margin:4px 0 12px; display:flex; align-items:center; gap:7px; background:#ecfdf5; border:1px solid #a7f3d0; color:#047857; font-weight:700; font-size:13.5px; border-radius:11px; padding:11px 12px; }
+            .kagree-review { margin-left:auto; background:none; border:none; color:#047857; font-weight:700; font-size:12.5px; text-decoration:underline; cursor:pointer; padding:0; }
+            .kmodal-ov { position:fixed; inset:0; z-index:1000; background:rgba(15,23,42,.55); display:flex; align-items:flex-end; justify-content:center; padding:0; }
+            .kmodal { width:100%; max-width:560px; max-height:92vh; background:#fff; border-radius:18px 18px 0 0; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 -8px 40px rgba(0,0,0,.3); }
+            @media (min-width:600px){ .kmodal-ov { align-items:center; padding:16px; } .kmodal { border-radius:18px; } }
+            .kmodal-head { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:15px 16px; border-bottom:1px solid var(--border); }
+            .kmodal-head b { font-size:15.5px; color:var(--text); display:block; }
+            .kmodal-head span { font-size:12px; color:var(--text2); }
+            .kmodal-x { background:var(--border); border:none; width:30px; height:30px; border-radius:8px; font-size:15px; color:var(--text); cursor:pointer; flex-shrink:0; }
+            .kmodal-body { overflow-y:auto; padding:16px; -webkit-overflow-scrolling:touch; }
+            .kmodal-body p { margin:3px 0; font-size:13px; line-height:1.7; color:var(--text); }
+            .kmodal-body p.en { font-size:11.5px; color:var(--gray); line-height:1.55; margin:2px 0 6px; }
+            .kmodal-body ul { margin:4px 0 6px; padding-left:18px; }
+            .kmodal-body li { font-size:12.5px; line-height:1.7; color:var(--text2); }
+            .kc-title { font-size:17px; font-weight:800; color:var(--text); text-align:center; }
+            .kc-sub { font-size:11.5px; color:var(--text2); text-align:center; margin-top:2px; }
+            .kc-intro { font-size:12.5px; color:var(--text2); line-height:1.7; margin:12px 0; padding:10px 12px; background:#f8fafc; border-radius:10px; }
+            .kc-docs { margin:12px 0; }
+            .kc-doc { margin-bottom:8px; }
+            .kc-doc b { font-size:13px; color:var(--text); }
+            .kc-sec { padding:10px 0; border-top:1px solid var(--border); }
+            .kc-sec-h { font-size:13.5px; font-weight:800; color:var(--text); margin-bottom:3px; }
+            .kc-remark { margin-top:14px; padding:12px; background:#fffbeb; border:1px solid #fde68a; border-radius:10px; }
+            .kc-remark li { color:#92400e; }
+            .kc-ack { margin-top:14px; padding:12px 14px; background:#fff5f7; border:1px solid #fecdd3; border-radius:10px; font-size:13px; line-height:1.7; color:var(--text); font-weight:600; }
+            .kc-end { text-align:center; font-size:11.5px; color:var(--gray); margin:16px 0 4px; letter-spacing:.5px; }
+            .kmodal-foot { padding:12px 16px calc(12px + env(safe-area-inset-bottom)); border-top:1px solid var(--border); background:#fff; }
+            .kmodal-hint { font-size:12px; color:var(--text2); text-align:center; margin-bottom:8px; }
+            .kmodal-foot .btn-primary { width:100%; }
           ` }} />
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '12px 12px 0' }}>
             <button className="app-header-back" style={{ background: 'var(--border)', color: 'var(--text)' }} onClick={() => { setStep('select'); setErr('') }}>←</button>
@@ -793,10 +838,16 @@ export default function BookingClient({
               </ul>
               <a href={`/book/${slug}#terms`} target="_blank" rel="noopener noreferrer" className="kterms-sum-link">ดูเอกสาร &amp; เงื่อนไขทั้งหมด →</a>
             </div>
-            <label className="kagree">
-              <input type="checkbox" checked={agreeTerms} onChange={e => setAgreeTerms(e.target.checked)} />
-              <span>ฉันอ่านและยอมรับ <b>เงื่อนไขการเช่า</b> และจะเตรียมเอกสารให้ครบตามประเภทผู้เช่า</span>
-            </label>
+            {agreeTerms ? (
+              <div className="kagree-done">
+                <Icon name="check" size={18} /> ยอมรับเงื่อนไข &amp; สัญญาเช่าแล้ว
+                <button type="button" className="kagree-review" onClick={() => { setContractRead(false); setContractOpen(true) }}>ดูอีกครั้ง</button>
+              </div>
+            ) : (
+              <button type="button" className="kagree-open" onClick={() => { setContractRead(false); setContractOpen(true) }}>
+                <Icon name="info" size={16} /> อ่านเงื่อนไข &amp; สัญญาเช่า ก่อนยืนยัน →
+              </button>
+            )}
             <button
               className="btn btn-primary"
               disabled={busy || !agreeTerms || (deliveryMode === 'offsite' && (!pin || outOfRange))}
@@ -808,6 +859,69 @@ export default function BookingClient({
                 : `ยืนยันจอง — จ่ายค่าจอง ฿${fee.toLocaleString()}`}
             </button>
           </div>
+
+          {contractOpen && (
+            <div className="kmodal-ov" role="dialog" aria-modal="true" onClick={() => setContractOpen(false)}>
+              <div className="kmodal" onClick={e => e.stopPropagation()}>
+                <div className="kmodal-head">
+                  <div><b>เงื่อนไข &amp; สัญญาเช่า</b><span>{RENTAL_CONTRACT.branch}</span></div>
+                  <button type="button" className="kmodal-x" onClick={() => setContractOpen(false)} aria-label="ปิด">✕</button>
+                </div>
+                <div
+                  className="kmodal-body"
+                  ref={contractBodyRef}
+                  onScroll={e => { const el = e.currentTarget; if (el.scrollTop + el.clientHeight >= el.scrollHeight - 24) setContractRead(true) }}
+                >
+                  <div className="kc-title">{RENTAL_CONTRACT.titleTh}</div>
+                  <div className="kc-sub">{RENTAL_CONTRACT.titleEn} · {RENTAL_CONTRACT.branch}</div>
+                  <div className="kc-intro">{RENTAL_CONTRACT.intro}</div>
+
+                  <div className="kc-docs">
+                    <div className="kc-sec-h">เอกสารที่ต้องเตรียม (ตามประเภทผู้เช่า)</div>
+                    {RENTAL_DOCS.map(g => (
+                      <div key={g.who} className="kc-doc">
+                        <b>{g.who}</b>
+                        <ul>{g.items.map((it, i) => <li key={i}>{it}</li>)}</ul>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="kc-sec-h" style={{ marginBottom: 8 }}>เงื่อนไขข้อตกลงการเช่า / Rental Terms &amp; Conditions</div>
+                  {RENTAL_CONTRACT.sections.map(s => (
+                    <div key={s.no} className="kc-sec">
+                      <div className="kc-sec-h">{s.no}. {s.head}</div>
+                      {s.th.map((p, i) => <p key={i}>{p}</p>)}
+                      <p className="en">{s.en}</p>
+                    </div>
+                  ))}
+
+                  <div className="kc-remark">
+                    <div className="kc-sec-h" style={{ marginBottom: 4 }}>ข้อพึงระวังเพิ่มเติม / Remark &amp; Warning</div>
+                    <ul style={{ margin: 0, paddingLeft: 18 }}>
+                      {RENTAL_CONTRACT.remarks.map((r, i) => <li key={i}>{r}</li>)}
+                    </ul>
+                  </div>
+
+                  <div className="kc-ack">{RENTAL_CONTRACT.ackTh}<br /><span style={{ opacity: .8 }}>{RENTAL_CONTRACT.ackEn}</span></div>
+                  <div style={{ fontSize: 12, color: 'var(--text2)', textAlign: 'center', marginTop: 10 }}>
+                    ★ เวลาเปิดทำการหน้าร้าน (รับ–คืนรถ): {RENTAL_CONTRACT.hours} · ฉุกเฉินนอกเวลา {RENTAL_CONTRACT.emergency} ★
+                  </div>
+                  <div className="kc-end">— จบสัญญา · เลื่อนอ่านครบแล้ว —</div>
+                </div>
+                <div className="kmodal-foot">
+                  {!contractRead && <div className="kmodal-hint">เลื่อนอ่านให้ครบก่อน จึงจะกด “ยินยอม” ได้</div>}
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={!contractRead}
+                    onClick={() => { setAgreeTerms(true); setContractOpen(false) }}
+                  >
+                    {contractRead ? 'ยินยอมและยอมรับเงื่อนไข & สัญญาเช่า' : 'เลื่อนอ่านให้ครบก่อน…'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </>
       )}
 
