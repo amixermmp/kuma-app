@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react'
 import { bangkokToUTC, utcToBangkokLocal } from '@/lib/time'
 import { searchAction, confirmAction, slipAction } from './actions'
 import type { WebModel, WebDeliveryConfig } from '@/lib/booking/service'
+import { Icon, INLINE_IC } from './Icon'
 
 type Step = 'search' | 'select' | 'form' | 'pay' | 'done'
 type Hold = { ref: string; expires_at: string; fee: number }
@@ -16,7 +17,7 @@ const DAY_MS = 86_400_000
 const CONTACT = {
   phone: '090-292-2994',
   lineUrl: 'https://lin.ee/SzxJsuN',
-  lineLabel: 'Kuma บางแสน',
+  lineLabel: '@kumabangsaen',
   address: '322/6 ถนนลงหาดบางแสน ต.แสนสุข อ.เมือง จ.ชลบุรี 20130',
   hours: 'เปิดบริการทุกวัน 09:00–20:00 น.',
   mapUrl: 'https://maps.app.goo.gl/HQZzaLva7tNuBJ2BA',
@@ -30,6 +31,7 @@ const REVIEWS = [
 ]
 // รูปรีวิวจริงจากลูกค้า (กรอบแบรนด์ หน้าลูกค้าปิดไว้) — ใช้ในแถบเลื่อนอัตโนมัติ
 const REVIEW_PHOTOS = Array.from({ length: 8 }, (_, i) => `/images/reviews/review-${i + 1}.jpg`)
+
 
 function calcDays(fromLocal: string, toLocal: string): number {
   const s = new Date(fromLocal), e = new Date(toLocal)
@@ -130,11 +132,11 @@ function loadLeaflet(): Promise<any> {
 }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function pinIcon(L: any) {
-  return L.divIcon({ html: '<div style="font-size:32px;line-height:1">📍</div>', className: 'kpin', iconSize: [32, 32], iconAnchor: [16, 30] })
+  return L.divIcon({ html: '<svg width="30" height="30" viewBox="0 0 24 24" fill="#e0121f" stroke="#fff" stroke-width="1.5"><path d="M20 10c0 4.4-8 12-8 12s-8-7.6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="2.6" fill="#fff" stroke="none"/></svg>', className: 'kpin', iconSize: [30, 30], iconAnchor: [15, 28] })
 }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function shopIcon(L: any) {
-  return L.divIcon({ html: '<div style="font-size:24px;line-height:1">🏪</div>', className: 'kpin', iconSize: [24, 24], iconAnchor: [12, 22] })
+  return L.divIcon({ html: '<svg width="28" height="28" viewBox="0 0 24 24" fill="#111" stroke="#fff" stroke-width="1.3"><circle cx="12" cy="12" r="10"/><g fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10 8 7h8l1 3"/><path d="M7.5 10v7h9v-7"/><path d="M7 10a1.6 1.6 0 0 0 3 0 1.6 1.6 0 0 0 3 0 1.6 1.6 0 0 0 3 0"/></g></svg>', className: 'kpin', iconSize: [28, 28], iconAnchor: [14, 24] })
 }
 
 export default function BookingClient({
@@ -367,7 +369,7 @@ export default function BookingClient({
             <a href="#contact">ติดต่อ</a>
             <a href={`/book/${slug}/status`}>ตรวจสอบการจอง</a>
           </div>
-          <a href={`/book/${slug}/status`} className="knav-check">🔍 เช็กการจอง</a>
+          <a href={`/book/${slug}/status`} className="knav-check"><Icon name="search" size={16} /> เช็กการจอง</a>
           <a href="#book" className="knav-cta">จองเลย</a>
         </nav>
 
@@ -402,7 +404,7 @@ export default function BookingClient({
               </div>
               {err && <div className="kerr">{err}</div>}
               <button className="ksearch-btn" disabled={busy} onClick={doSearch}>
-                {busy ? 'กำลังค้นหา…' : '🔍 ค้นหารุ่นที่ว่าง'}
+                {busy ? 'กำลังค้นหา…' : <><Icon name="search" size={18} /> ค้นหารุ่นที่ว่าง</>}
               </button>
               <div className="ksearch-note">* จองได้สูงสุด 7 วัน — เช่าระยะยาวทักแอดมินผ่าน LINE</div>
             </div>
@@ -459,13 +461,13 @@ export default function BookingClient({
           <div className="ksec-head"><h2>ทำไมเลือกเรา</h2><p>เช่ากับคุมะแล้วสบายใจ</p></div>
           <div className="kwhy">
             {[
-              { i: '💰', t: 'ราคาชัด ไม่บวกเพิ่ม', d: 'เห็นราคาเท่าไหร่ จ่ายเท่านั้น ไม่มีค่าแอบแฝง' },
-              { i: '⚡', t: 'จองออนไลน์ทันที', d: 'เลือกรุ่น จ่ายค่าจอง รับเลขจองได้เลย 24 ชม.' },
-              { i: '✅', t: 'ตรวจสลิปอัตโนมัติ', d: 'โอนแล้วแนบสลิป ระบบยืนยันให้ทันที ไม่ต้องรอคน' },
-              { i: '🛵', t: 'รับรถสะดวก', d: 'มารับที่ร้าน พร้อมบัตรประชาชน + ใบขับขี่ตัวจริง' },
+              { i: 'price', t: 'ราคาชัด ไม่บวกเพิ่ม', d: 'เห็นราคาเท่าไหร่ จ่ายเท่านั้น ไม่มีค่าแอบแฝง' },
+              { i: 'bolt', t: 'จองออนไลน์ทันที', d: 'เลือกรุ่น จ่ายค่าจอง รับเลขจองได้เลย 24 ชม.' },
+              { i: 'shield', t: 'ตรวจสลิปอัตโนมัติ', d: 'โอนแล้วแนบสลิป ระบบยืนยันให้ทันที ไม่ต้องรอคน' },
+              { i: 'store', t: 'รับรถสะดวก', d: 'มารับที่ร้าน พร้อมบัตรประชาชน + ใบขับขี่ตัวจริง' },
             ].map(c => (
               <div key={c.t} className="kwhy-card">
-                <div className="kwhy-i">{c.i}</div>
+                <div className="kwhy-i"><Icon name={c.i} size={30} /></div>
                 <div className="kwhy-t">{c.t}</div>
                 <div className="kwhy-d">{c.d}</div>
               </div>
@@ -528,15 +530,21 @@ export default function BookingClient({
           <div className="ksec-head"><h2>ติดต่อร้าน</h2><p>สอบถาม/เช่าระยะยาว ทักได้เลย</p></div>
           <div className="kcontact">
             <div className="kcontact-info">
-              <div><span>📍 ที่อยู่</span>{CONTACT.address}</div>
-              <div><span>🕒 เวลาทำการ</span>{CONTACT.hours}</div>
-              <div><span>📞 โทร</span><a href={`tel:${CONTACT.phone.replace(/\D/g, '')}`}>{CONTACT.phone}</a></div>
-              <div><span>💬 LINE</span><a href={CONTACT.lineUrl} target="_blank" rel="noopener noreferrer">{CONTACT.lineLabel}</a></div>
-              <a href={CONTACT.lineUrl} target="_blank" rel="noopener noreferrer" className="kline-btn">💬 แอดไลน์สอบถาม</a>
+              <div><span><Icon name="pin" size={17} /> ที่อยู่</span>{CONTACT.address}</div>
+              <div><span><Icon name="clock" size={17} /> เวลาทำการ</span>{CONTACT.hours}</div>
+              <div><span><Icon name="phone" size={17} /> โทร</span><a href={`tel:${CONTACT.phone.replace(/\D/g, '')}`}>{CONTACT.phone}</a></div>
+              <div><span><Icon name="line" size={17} filled /> LINE</span><a href={CONTACT.lineUrl} target="_blank" rel="noopener noreferrer">{CONTACT.lineLabel}</a></div>
+              <a href={CONTACT.lineUrl} target="_blank" rel="noopener noreferrer" className="kline-btn"><Icon name="line" size={20} filled /> แอดไลน์สอบถาม</a>
             </div>
-            <a href={CONTACT.mapUrl} target="_blank" rel="noopener noreferrer" className="kmap">
-              <div>🗺️</div><span>ดูแผนที่ร้าน</span>
-            </a>
+            <div className="kmap">
+              <iframe
+                title="แผนที่ร้าน Kuma บางแสน"
+                src={delivery.shopLat != null && delivery.shopLng != null
+                  ? `https://www.google.com/maps?q=${delivery.shopLat},${delivery.shopLng}&z=16&hl=th&output=embed`
+                  : `https://www.google.com/maps?q=${encodeURIComponent(CONTACT.address)}&z=16&hl=th&output=embed`}
+                loading="lazy" referrerPolicy="no-referrer-when-downgrade" allowFullScreen />
+              <a href={CONTACT.mapUrl} target="_blank" rel="noopener noreferrer" className="kmap-link"><Icon name="pin" size={16} /> เปิดใน Google Maps</a>
+            </div>
           </div>
         </section>
 
@@ -618,8 +626,9 @@ export default function BookingClient({
             .kdopt-row { display:flex; gap:10px; }
             .kdopt { flex:1; background:#fff; border:2px solid var(--border); border-radius:12px; padding:12px 10px; text-align:center; cursor:pointer; }
             .kdopt.on { border-color:var(--red); background:#fff5f7; }
-            .kdopt-t { font-size:14px; font-weight:800; color:var(--text); }
+            .kdopt-t { font-size:14px; font-weight:800; color:var(--text); display:inline-flex; align-items:center; justify-content:center; gap:5px; }
             .kdopt-d { font-size:12px; color:var(--text2); margin-top:2px; }
+            .kicx { vertical-align:-0.18em; margin-right:5px; }
             .kmap-box { width:100%; height:260px; border-radius:12px; overflow:hidden; border:1px solid var(--border); background:#e5e7eb; }
             .kmap-box .leaflet-container { height:100%; width:100%; }
             .kdist { margin-top:8px; font-size:13px; font-weight:600; padding:8px 10px; border-radius:8px; line-height:1.5; }
@@ -653,10 +662,10 @@ export default function BookingClient({
               <div className="card-title">วิธีรับ–คืนรถ</div>
               <div className="kdopt-row">
                 <button type="button" className={`kdopt ${deliveryMode === 'shop' ? 'on' : ''}`} onClick={() => setDeliveryMode('shop')}>
-                  <div className="kdopt-t">🏪 รับที่ร้าน</div><div className="kdopt-d">ฟรี</div>
+                  <div className="kdopt-t"><Icon name="store" size={16} /> รับที่ร้าน</div><div className="kdopt-d">ฟรี</div>
                 </button>
                 <button type="button" className={`kdopt ${deliveryMode === 'offsite' ? 'on' : ''}`} onClick={() => setDeliveryMode('offsite')}>
-                  <div className="kdopt-t">🛵 จัดส่งถึงที่</div><div className="kdopt-d">+฿{delivery.fee.toLocaleString()}/เที่ยว</div>
+                  <div className="kdopt-t"><Icon name="scooter" size={16} /> จัดส่งถึงที่</div><div className="kdopt-d">+฿{delivery.fee.toLocaleString()}/เที่ยว</div>
                 </button>
               </div>
 
@@ -665,14 +674,14 @@ export default function BookingClient({
                   <div style={{ fontSize: 13, color: 'var(--text2)', marginBottom: 8 }}>ปักหมุดจุดรับรถ (ในรัศมี {delivery.radiusKm} กม.จากร้าน) แล้วเลือกบริการ</div>
                   <div ref={mapRef} className="kmap-box" />
                   <button type="button" className="btn btn-light" style={{ marginTop: 8 }} disabled={geoBusy} onClick={useCurrentLocation}>
-                    {geoBusy ? 'กำลังหาตำแหน่ง…' : '📍 ใช้ตำแหน่งปัจจุบัน'}
+                    {geoBusy ? 'กำลังหาตำแหน่ง…' : <><Icon name="pin" size={16} className="kicx" /> ใช้ตำแหน่งปัจจุบัน</>}
                   </button>
 
                   {pin && (
                     <div className={`kdist ${outOfRange ? 'bad' : 'ok'}`}>
                       {outOfRange
-                        ? `❌ ห่างจากร้าน ${distFromShop!.toFixed(1)} กม. — เกินเขตบริการ ${delivery.radiusKm} กม. (เลือกจุดใกล้ร้าน หรือเปลี่ยนเป็นรับที่ร้าน)`
-                        : `✅ ห่างจากร้าน ${distFromShop!.toFixed(1)} กม. — อยู่ในเขตบริการ`}
+                        ? <><Icon name="x" size={15} className="kicx" />{`ห่างจากร้าน ${distFromShop!.toFixed(1)} กม. — เกินเขตบริการ ${delivery.radiusKm} กม. (เลือกจุดใกล้ร้าน หรือเปลี่ยนเป็นรับที่ร้าน)`}</>
+                        : <><Icon name="check" size={15} className="kicx" />{`ห่างจากร้าน ${distFromShop!.toFixed(1)} กม. — อยู่ในเขตบริการ`}</>}
                     </div>
                   )}
 
@@ -682,14 +691,14 @@ export default function BookingClient({
                   </div>
 
                   <div className="kfee-row">
-                    <span>🛵 ค่าบริการส่งรถถึงที่</span>
+                    <span><Icon name="scooter" size={16} className="kicx" />ค่าบริการส่งรถถึงที่</span>
                     <b style={{ color: 'var(--red)' }}>฿{delivery.fee.toLocaleString()}</b>
                   </div>
                   <div className="knote-pickup">
-                    🔁 อยากให้ <b>มารับรถคืนถึงที่</b> ด้วยไหม? มีค่าบริการเพิ่ม <b>฿{delivery.fee.toLocaleString()}</b> — แจ้งพนักงานได้เลยตอนรับรถค่ะ
+                    <Icon name="repeat" size={15} className="kicx" />อยากให้ <b>มารับรถคืนถึงที่</b> ด้วยไหม? มีค่าบริการเพิ่ม <b>฿{delivery.fee.toLocaleString()}</b> — แจ้งพนักงานได้เลยตอนรับรถค่ะ
                   </div>
                   <div style={{ fontSize: 12, color: 'var(--text2)', marginTop: 8, lineHeight: 1.5 }}>
-                    💰 ค่าบริการเก็บตอนรับรถ (ไม่รวมในค่าจองออนไลน์)
+                    <Icon name="price" size={15} className="kicx" />ค่าบริการเก็บตอนรับรถ (ไม่รวมในค่าจองออนไลน์)
                   </div>
                 </div>
               )}
@@ -714,7 +723,7 @@ export default function BookingClient({
               <input className="field-input" value={note} onChange={e => setNote(e.target.value)} placeholder="เช่น ขอรถสีเข้ม" />
             </div>
             <div style={{ fontSize: 12, color: 'var(--gray)', margin: '4px 0 12px', lineHeight: 1.5 }}>
-              📌 เตรียม <b>บัตรประชาชน</b> และ <b>ใบขับขี่</b> ตัวจริงมาแสดงวันรับรถค่ะ
+              <Icon name="id" size={15} className="kicx" />เตรียม <b>บัตรประชาชน</b> และ <b>ใบขับขี่</b> ตัวจริงมาแสดงวันรับรถค่ะ
             </div>
             <button
               className="btn btn-primary"
@@ -784,7 +793,7 @@ export default function BookingClient({
                 </label>
               ) : (
                 <label className="upload-box" style={{ display: 'block' }}>
-                  <div className="icon">📎</div>
+                  <div className="icon"><Icon name="clip" size={28} /></div>
                   แตะเพื่อถ่าย/เลือกรูปสลิป
                   <input type="file" accept="image/*" hidden onChange={onSlipFile} />
                 </label>
@@ -804,21 +813,21 @@ export default function BookingClient({
       {/* ── 5. สำเร็จ ── */}
       {step === 'done' && result && (
         <div className="card" style={{ textAlign: 'center' }}>
-          <div style={{ fontSize: 48 }}>✅</div>
+          <div style={{ color: 'var(--green)', display: 'flex', justifyContent: 'center' }}><Icon name="check" size={52} /></div>
           <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--green)', margin: '6px 0' }}>จองสำเร็จแล้ว!</div>
           <div style={{ fontSize: 13, color: 'var(--text2)', marginBottom: 14 }}>เลขการจองของคุณ</div>
           <div style={{ fontSize: 22, fontWeight: 800, letterSpacing: 1, color: 'var(--text)', background: 'var(--gray-lt)', borderRadius: 10, padding: '10px 0', marginBottom: 16 }}>
             {result.booking_ref}
           </div>
           <div style={{ textAlign: 'left', background: 'var(--green-lt)', borderRadius: 10, padding: 14, fontSize: 13, lineHeight: 1.7, color: '#166534' }}>
-            📍 รับรถที่ร้าน สาขา{branchName}<br />
-            🛵 ทางร้านจัดรถรุ่นที่จองให้ในวันรับรถค่ะ<br />
-            🪪 นำ <b>บัตรประชาชน + ใบขับขี่</b> ตัวจริงมาด้วย<br />
-            💵 ค่าเช่าส่วนที่เหลือ (หักค่าจอง ฿{fee.toLocaleString()} แล้ว) จ่ายวันรับรถ<br />
-            📞 มีคำถามทักแอดมินผ่าน LINE ได้เลยค่ะ
+            <Icon name="pin" size={15} style={INLINE_IC} />รับรถที่ร้าน สาขา{branchName}<br />
+            <Icon name="scooter" size={15} style={INLINE_IC} />ทางร้านจัดรถรุ่นที่จองให้ในวันรับรถค่ะ<br />
+            <Icon name="id" size={15} style={INLINE_IC} />นำ <b>บัตรประชาชน + ใบขับขี่</b> ตัวจริงมาด้วย<br />
+            <Icon name="price" size={15} style={INLINE_IC} />ค่าเช่าส่วนที่เหลือ (หักค่าจอง ฿{fee.toLocaleString()} แล้ว) จ่ายวันรับรถ<br />
+            <Icon name="phone" size={15} style={INLINE_IC} />มีคำถามทักแอดมินผ่าน LINE ได้เลยค่ะ
           </div>
           <div style={{ fontSize: 12, color: 'var(--text2)', marginTop: 14, lineHeight: 1.6 }}>
-            💡 เก็บเลขจองไว้ดูสถานะภายหลังได้ที่หน้า <b>“ตรวจสอบการจอง”</b> (กรอกเลขจอง + เบอร์โทร)
+            <Icon name="info" size={15} style={INLINE_IC} />เก็บเลขจองไว้ดูสถานะภายหลังได้ที่หน้า <b>“ตรวจสอบการจอง”</b> (กรอกเลขจอง + เบอร์โทร)
           </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
             <a href={`/book/${slug}/status`} className="btn" style={{ flex: 1, background: 'var(--text)', color: '#fff', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>ดูสถานะการจอง</a>
@@ -899,7 +908,7 @@ const styles = `@import url('https://fonts.googleapis.com/css2?family=Kanit:ital
   .ksearch-fields span { font-size: 12px; font-weight: 700; color: var(--text2); }
   .ksearch-fields input { border: 1px solid var(--border); border-radius: 10px; padding: 12px; font-size: 15px; font-family: inherit; width: 100%; }
   .ksearch-fields input:focus { outline: none; border-color: var(--red); }
-  .ksearch-btn { width: 100%; margin-top: 14px; background: var(--red); color: #fff; border: none; border-radius: 12px; padding: 15px; font-size: 16px; font-weight: 800; cursor: pointer; box-shadow: 0 8px 20px rgba(225,29,72,.3); }
+  .ksearch-btn { width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin-top: 14px; background: var(--red); color: #fff; border: none; border-radius: 12px; padding: 15px; font-size: 16px; font-weight: 800; cursor: pointer; box-shadow: 0 8px 20px rgba(225,29,72,.3); }
   .ksearch-btn:hover { background: var(--red-dk); } .ksearch-btn:disabled { opacity: .6; cursor: default; }
   .ksearch-note { font-size: 11px; color: var(--gray); margin-top: 10px; text-align: center; }
   .kerr { margin-top: 12px; background: var(--danger-lt); color: #991b1b; border-radius: 8px; padding: 10px 12px; font-size: 13px; }
@@ -936,7 +945,7 @@ const styles = `@import url('https://fonts.googleapis.com/css2?family=Kanit:ital
   /* WHY */
   .kwhy { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
   .kwhy-card { background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 22px 18px; text-align: center; }
-  .kwhy-i { font-size: 34px; } .kwhy-t { font-size: 15px; font-weight: 800; margin: 8px 0 6px; }
+  .kwhy-i { color: var(--red); display: flex; justify-content: center; } .kwhy-t { font-size: 15px; font-weight: 800; margin: 10px 0 6px; }
   .kwhy-d { font-size: 13px; color: var(--text2); line-height: 1.6; }
   @media (min-width: 820px) { .kwhy { grid-template-columns: repeat(4, 1fr); } }
 
@@ -976,11 +985,13 @@ const styles = `@import url('https://fonts.googleapis.com/css2?family=Kanit:ital
   .kcontact { display: grid; grid-template-columns: 1fr; gap: 16px; }
   .kcontact-info { background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 22px; }
   .kcontact-info > div { display: flex; gap: 10px; padding: 9px 0; font-size: 14px; border-bottom: 1px solid var(--gray-lt); }
-  .kcontact-info > div span { width: 96px; flex-shrink: 0; color: var(--gray); font-weight: 600; }
+  .kcontact-info > div span { width: 108px; flex-shrink: 0; color: var(--gray); font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
   .kcontact-info a { color: var(--red); text-decoration: none; font-weight: 600; }
-  .kline-btn { display: block; margin-top: 16px; background: #06c755; color: #fff; text-align: center; text-decoration: none; font-weight: 800; padding: 14px; border-radius: 12px; border-bottom: none; }
-  .kmap { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: var(--gray-lt); border: 1px dashed var(--border); border-radius: 16px; min-height: 180px; text-decoration: none; color: var(--text2); font-weight: 700; }
-  .kmap div { font-size: 40px; }
+  .kicx { vertical-align: -0.18em; margin-right: 5px; }
+  .kline-btn { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 16px; background: #06c755; color: #fff; text-align: center; text-decoration: none; font-weight: 800; padding: 14px; border-radius: 12px; border-bottom: none; }
+  .kmap { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 16px; overflow: hidden; min-height: 260px; }
+  .kmap iframe { width: 100%; flex: 1; min-height: 220px; border: 0; display: block; }
+  .kmap-link { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 12px; background: #fff; color: var(--red); text-decoration: none; font-weight: 700; font-size: 13px; border-top: 1px solid var(--border); }
   @media (min-width: 760px) { .kcontact { grid-template-columns: 1fr 1fr; } }
 
   /* FOOTER */
@@ -993,6 +1004,8 @@ const styles = `@import url('https://fonts.googleapis.com/css2?family=Kanit:ital
   /* panels → ดำ */
   .kw .ksearch, .kw .kstats > div, .kw .kfleet-card, .kw .kwhy-card, .kw .kstep,
   .kw .krating, .kw .krev-card, .kw .kcontact-info { background: var(--kpanel); border-color: var(--kline); }
+  .kw .kmap { border-color: var(--kline); }
+  .kw .kmap-link { background: var(--kpanel); border-color: var(--kline); color: var(--kacc); }
   .kw .kstats { background: var(--kline); }
   .kw .knav { background: rgba(8,8,10,.72); border-bottom: 1px solid var(--kline); }
 

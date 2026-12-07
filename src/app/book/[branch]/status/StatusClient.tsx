@@ -4,6 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { lookupAction } from '../actions'
 import type { BookingLookup } from '@/lib/booking/service'
+import { Icon, INLINE_IC } from '../Icon'
 
 function fmtDt(iso: string) {
   try {
@@ -70,7 +71,7 @@ export default function StatusClient({ branchId, branchName, slug }: { branchId:
         </div>
         {err && <div style={{ fontSize: 13, color: '#b91c1c', margin: '4px 0 12px' }}>{err}</div>}
         <button className="btn btn-primary" disabled={busy} onClick={doLookup}>
-          {busy ? 'กำลังค้นหา…' : '🔍 ตรวจสอบการจอง'}
+          {busy ? 'กำลังค้นหา…' : <><Icon name="search" size={17} style={INLINE_IC} />ตรวจสอบการจอง</>}
         </button>
       </div>
 
@@ -103,15 +104,15 @@ export default function StatusClient({ branchId, branchName, slug }: { branchId:
             <span className="info-key">วิธีรับรถ</span>
             <span className="info-val">
               {booking.deliveryType === 'offsite'
-                ? `🛵 จัดส่งถึงที่${booking.deliveryPlace ? ` — ${booking.deliveryPlace}` : ''}`
-                : '🏪 รับที่ร้าน'}
+                ? <><Icon name="scooter" size={15} style={INLINE_IC} />{`จัดส่งถึงที่${booking.deliveryPlace ? ` — ${booking.deliveryPlace}` : ''}`}</>
+                : <><Icon name="store" size={15} style={INLINE_IC} />รับที่ร้าน</>}
             </span>
           </div>
           {booking.deliveryType === 'offsite' && booking.deliveryFee ? (
             <div className="info-row"><span className="info-key">ค่าบริการส่ง</span><span className="info-val">฿{booking.deliveryFee.toLocaleString()} <span style={{ fontSize: 11, color: 'var(--text2)' }}>(จ่ายหน้างาน)</span></span></div>
           ) : null}
           <div style={{ fontSize: 12, color: 'var(--text2)', marginTop: 12, lineHeight: 1.6 }}>
-            📌 เตรียมบัตรประชาชน + ใบขับขี่ตัวจริงมาแสดงวันรับรถนะคะ · ต้องการแก้ไข/ยกเลิก ทักร้านได้เลยค่ะ
+            <Icon name="id" size={15} style={INLINE_IC} />เตรียมบัตรประชาชน + ใบขับขี่ตัวจริงมาแสดงวันรับรถนะคะ · ต้องการแก้ไข/ยกเลิก ทักร้านได้เลยค่ะ
           </div>
         </div>
       )}
