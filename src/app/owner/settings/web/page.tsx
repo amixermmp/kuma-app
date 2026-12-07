@@ -28,7 +28,7 @@ export default async function WebSettingsPage({ searchParams }: { searchParams: 
     admin.from('bikes').select('brand, model, photo_url, status').eq('branch_id', branch.id),
     admin.from('branch_model_pricing').select('brand, model, daily_rate, monthly_rate').eq('branch_id', branch.id),
     admin.from('web_model_settings').select('brand, model, visible, photo_url, sort_order, web_year, web_cc').eq('branch_id', branch.id),
-    admin.from('branch_settings').select('line_id, web_monthly_closed, web_monthly_back_month').eq('branch_id', branch.id).maybeSingle(),
+    admin.from('branch_settings').select('line_id, web_monthly_closed, web_monthly_back_month, web_slug, web_booking_enabled, web_booking_fee, promptpay_id, web_qr_url, delivery_enabled, delivery_fee, delivery_radius_km, shop_lat, shop_lng').eq('branch_id', branch.id).maybeSingle(),
   ])
 
   const zones: ZoneRow[] = (zonesRes.data ?? []).map(z => ({
@@ -63,14 +63,31 @@ export default async function WebSettingsPage({ searchParams }: { searchParams: 
   }
   const models = Array.from(grouped.values()).sort((a, b) => a.sortOrder - b.sortOrder || `${a.brand} ${a.model}`.localeCompare(`${b.brand} ${b.model}`))
 
+  const s = settingsRes.data
+  const isBookingMode = s?.web_booking_enabled === true
+  const booking = {
+    enabled: s?.web_booking_enabled === true,
+    slug: s?.web_slug ?? null,
+    fee: s?.web_booking_fee == null ? 49 : Number(s.web_booking_fee),
+    promptpayId: s?.promptpay_id ?? '',
+    qrUrl: s?.web_qr_url ?? null,
+    deliveryEnabled: s?.delivery_enabled === true,
+    deliveryFee: s?.delivery_fee == null ? 0 : Number(s.delivery_fee),
+    deliveryRadiusKm: s?.delivery_radius_km == null ? 0 : Number(s.delivery_radius_km),
+    shopLat: s?.shop_lat == null ? null : Number(s.shop_lat),
+    shopLng: s?.shop_lng == null ? null : Number(s.shop_lng),
+  }
+
   return (
     <div className="app-wrap">
       <WebSettingsClient
         branches={branches}
         branchId={branch.id}
-        lineId={settingsRes.data?.line_id ?? null}
-        monthlyClosed={settingsRes.data?.web_monthly_closed === true}
-        monthlyBackMonth={settingsRes.data?.web_monthly_back_month ?? null}
+        mode={isBookingMode ? 'booking' : 'storefront'}
+        booking={booking}
+        lineId={s?.line_id ?? null}
+        monthlyClosed={s?.web_monthly_closed === true}
+        monthlyBackMonth={s?.web_monthly_back_month ?? null}
         zones={zones}
         models={models}
       />

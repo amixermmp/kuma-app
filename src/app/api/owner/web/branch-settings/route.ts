@@ -23,6 +23,31 @@ export async function POST(request: Request) {
     else if (Number.isInteger(m) && m >= 1 && m <= 12) patch.web_monthly_back_month = m
     else return NextResponse.json({ error: 'เดือนต้องเป็น 1-12' }, { status: 400 })
   }
+
+  // ── ตั้งค่าระบบจองออนไลน์ (โหมดจอง เช่น บางแสน) ──
+  if (typeof body.web_booking_enabled === 'boolean') patch.web_booking_enabled = body.web_booking_enabled
+  if (typeof body.delivery_enabled === 'boolean') patch.delivery_enabled = body.delivery_enabled
+  // ตัวเลขเงิน/ระยะ: ต้องเป็นจำนวน >= 0
+  for (const f of ['web_booking_fee', 'delivery_fee', 'delivery_radius_km'] as const) {
+    if (body[f] !== undefined) {
+      const n = Number(body[f])
+      if (!Number.isFinite(n) || n < 0) return NextResponse.json({ error: 'ตัวเลขต้องไม่ติดลบ' }, { status: 400 })
+      patch[f] = n
+    }
+  }
+  // พิกัดร้าน (อนุญาตให้ล้างค่าเป็น null ได้)
+  for (const f of ['shop_lat', 'shop_lng'] as const) {
+    if (body[f] !== undefined) {
+      if (body[f] === null || body[f] === '') { patch[f] = null; continue }
+      const n = Number(body[f])
+      if (!Number.isFinite(n)) return NextResponse.json({ error: 'พิกัดไม่ถูกต้อง' }, { status: 400 })
+      patch[f] = n
+    }
+  }
+  // QR / พร้อมเพย์
+  if (body.promptpay_id !== undefined) patch.promptpay_id = body.promptpay_id === '' ? null : String(body.promptpay_id).trim()
+  if (body.web_qr_url !== undefined) patch.web_qr_url = body.web_qr_url === '' ? null : String(body.web_qr_url)
+
   if (Object.keys(patch).length === 0) return NextResponse.json({ error: 'ไม่มีอะไรให้บันทึก' }, { status: 400 })
 
   const admin = createAdminClient()

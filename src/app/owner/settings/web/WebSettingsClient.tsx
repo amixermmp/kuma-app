@@ -227,8 +227,147 @@ function MonthlyClosedCard({ branchId, initialClosed, initialMonth }: { branchId
   )
 }
 
-export default function WebSettingsClient({ branches, branchId, lineId, monthlyClosed, monthlyBackMonth, zones, models }: {
-  branches: { id: string; name: string }[]; branchId: string; lineId: string | null; monthlyClosed: boolean; monthlyBackMonth: number | null; zones: ZoneRow[]; models: ModelRow[]
+export type BookingSettings = {
+  enabled: boolean; slug: string | null; fee: number; promptpayId: string; qrUrl: string | null
+  deliveryEnabled: boolean; deliveryFee: number; deliveryRadiusKm: number; shopLat: number | null; shopLng: number | null
+}
+
+// แผงตั้งค่า "ระบบจองออนไลน์" (โหมดจอง เช่น บางแสน) — กรอกครบแล้วกดบันทึกทีเดียว
+function BookingSettingsCard({ branchId, initial }: { branchId: string; initial: BookingSettings }) {
+  const [enabled, setEnabled] = useState(initial.enabled)
+  const [fee, setFee] = useState(String(initial.fee))
+  const [promptpayId, setPromptpayId] = useState(initial.promptpayId)
+  const [qrUrl, setQrUrl] = useState<string | null>(initial.qrUrl)
+  const [delivOn, setDelivOn] = useState(initial.deliveryEnabled)
+  const [delivFee, setDelivFee] = useState(String(initial.deliveryFee))
+  const [radius, setRadius] = useState(String(initial.deliveryRadiusKm))
+  const [lat, setLat] = useState(initial.shopLat == null ? '' : String(initial.shopLat))
+  const [lng, setLng] = useState(initial.shopLng == null ? '' : String(initial.shopLng))
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(''), 5000) }
+
+  const numInput: React.CSSProperties = { ...inputStyle, maxWidth: '160px' }
+
+  const uploadQr = async (file: File) => {
+    setUploading(true)
+    try {
+      const blob = await compressImagePng(file, 1000)
+      const fd = new FormData()
+      fd.append('file', new File([blob], 'qr.png', { type: 'image/png' }))
+      fd.append('folder', 'web-qr')
+      const res = await fetch('/api/owner/upload', { method: 'POST', body: fd })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`)
+      setQrUrl(data.url)
+      flash('อัปรูป QR แล้ว — อย่าลืมกด "บันทึก" ด้านล่าง')
+    } catch (e) {
+      flash('❌ ' + (e instanceof Error ? e.message : 'อัพโหลดไม่สำเร็จ'))
+    } finally { setUploading(false) }
+  }
+
+  const save = async () => {
+    if (delivOn && (lat.trim() === '' || lng.trim() === '')) { flash('❌ เปิดบริการส่งถึงที่ ต้องใส่พิกัดร้าน (lat/lng)'); return }
+    setBusy(true)
+    const r = await post('/api/owner/web/branch-settings', {
+      branch_id: branchId,
+      web_booking_enabled: enabled,
+      web_booking_fee: Number(fee) || 0,
+      promptpay_id: promptpayId,
+      web_qr_url: qrUrl ?? '',
+      delivery_enabled: delivOn,
+      delivery_fee: Number(delivFee) || 0,
+      delivery_radius_km: Number(radius) || 0,
+      shop_lat: lat.trim() === '' ? null : Number(lat),
+      shop_lng: lng.trim() === '' ? null : Number(lng),
+    })
+    setBusy(false)
+    if (r.ok) flash('✅ บันทึกแล้ว'); else flash('❌ ' + r.error)
+  }
+
+  const label: React.CSSProperties = { fontSize: '12px', color: '#374151', fontWeight: 600, display: 'block', marginBottom: '4px' }
+  const hint: React.CSSProperties = { fontSize: '11px', color: '#9ca3af', marginTop: '4px', lineHeight: 1.6 }
+
+  return (
+    <div style={{ padding: '12px 16px 16px' }}>
+      {/* เปิด/ปิดระบบจอง */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
+        <Toggle on={enabled} onClick={() => setEnabled(v => !v)} />
+        <span style={{ fontSize: '13px', color: '#374151', flex: 1 }}>{enabled ? 'เปิดรับจองออนไลน์อยู่' : 'ปิดรับจองออนไลน์ (เว็บขึ้น "ยังไม่เปิดจอง")'}</span>
+      </div>
+
+      {/* ค่าจอง */}
+      <div style={{ marginBottom: '14px' }}>
+        <label style={label}>ค่าจอง (บาท) — เก็บลูกค้าตอนจองออนไลน์</label>
+        <input style={numInput} inputMode="numeric" value={fee} onChange={e => setFee(e.target.value.replace(/[^\d]/g, ''))} placeholder="49" />
+      </div>
+
+      {/* QR / พร้อมเพย์ */}
+      <div style={{ marginBottom: '14px' }}>
+        <label style={label}>พร้อมเพย์ / QR รับค่าจอง</label>
+        <input style={{ ...inputStyle, marginBottom: '8px' }} value={promptpayId} onChange={e => setPromptpayId(e.target.value)} placeholder="เบอร์พร้อมเพย์ เช่น 08x-xxx-xxxx (เว็บสร้าง QR ให้)" />
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <label style={{ width: '72px', height: '72px', flexShrink: 0, borderRadius: '8px', background: '#f3f4f6', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', overflow: 'hidden', fontSize: '11px', color: '#9ca3af', textAlign: 'center', border: '1.5px dashed #d1d5db' }}>
+            {qrUrl
+              // eslint-disable-next-line @next/next/no-img-element
+              ? <img src={qrUrl} alt="QR" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+              : (uploading ? '...' : '+ รูป QR')}
+            <input type="file" accept="image/*" style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; if (f) uploadQr(f) }} />
+          </label>
+          <div style={hint}>
+            ใส่เบอร์พร้อมเพย์ให้เว็บสร้าง QR อัตโนมัติ <b>หรือ</b> อัปรูป QR ของร้านเองก็ได้<br />
+            {qrUrl && <button onClick={() => setQrUrl(null)} style={{ background: 'none', border: 'none', color: '#dc2626', fontSize: '11px', textDecoration: 'underline', cursor: 'pointer', padding: 0, marginTop: '4px' }}>ลบรูป QR</button>}
+          </div>
+        </div>
+      </div>
+
+      {/* บริการส่งถึงที่ */}
+      <div style={{ borderTop: '1px solid #f3f4f6', paddingTop: '14px', marginBottom: '14px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: delivOn ? '12px' : 0 }}>
+          <Toggle on={delivOn} onClick={() => setDelivOn(v => !v)} />
+          <span style={{ fontSize: '13px', color: '#374151', flex: 1 }}>{delivOn ? 'เปิดบริการส่งรถถึงที่' : 'ปิดบริการส่งถึงที่ (รับที่ร้านอย่างเดียว)'}</span>
+        </div>
+        {delivOn && (
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+            <div>
+              <label style={label}>ค่าส่ง/เที่ยว (บาท)</label>
+              <input style={inputStyle} inputMode="numeric" value={delivFee} onChange={e => setDelivFee(e.target.value.replace(/[^\d]/g, ''))} placeholder="70" />
+            </div>
+            <div>
+              <label style={label}>รัศมีบริการ (กม.)</label>
+              <input style={inputStyle} inputMode="decimal" value={radius} onChange={e => setRadius(e.target.value.replace(/[^\d.]/g, ''))} placeholder="15" />
+            </div>
+            <div>
+              <label style={label}>พิกัดร้าน — Lat</label>
+              <input style={inputStyle} inputMode="decimal" value={lat} onChange={e => setLat(e.target.value.replace(/[^\d.\-]/g, ''))} placeholder="13.2810" />
+            </div>
+            <div>
+              <label style={label}>พิกัดร้าน — Lng</label>
+              <input style={inputStyle} inputMode="decimal" value={lng} onChange={e => setLng(e.target.value.replace(/[^\d.\-]/g, ''))} placeholder="100.9230" />
+            </div>
+            <div style={{ ...hint, gridColumn: '1 / -1' }}>
+              หาพิกัดจาก Google Maps: คลิกขวาที่ตำแหน่งร้าน → คลิกตัวเลขชุดแรกเพื่อคัดลอก → วางช่อง Lat, ชุดหลังวาง Lng
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* โน้ตเนื้อหาที่ยังฮาร์ดโค้ด */}
+      <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '10px', padding: '10px 12px', fontSize: '11px', color: '#92400e', lineHeight: 1.7, marginBottom: '14px' }}>
+        <b>รูปรีวิว</b> และ <b>เงื่อนไข/สัญญาเช่า</b> บนเว็บจอง ตอนนี้ตั้งค่าในโค้ด (แก้ผ่านทีมพัฒนา) — เตรียมทำให้แก้เองได้ในขั้นถัดไป
+      </div>
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+        <button onClick={save} disabled={busy} style={{ ...smallBtn, padding: '10px 20px', opacity: busy ? .7 : 1 }}>{busy ? 'กำลังบันทึก...' : '💾 บันทึก'}</button>
+        {msg && <span style={{ fontSize: '12px', color: msg.startsWith('✅') || msg.startsWith('อัป') ? '#16a34a' : '#dc2626' }}>{msg}</span>}
+      </div>
+    </div>
+  )
+}
+
+export default function WebSettingsClient({ branches, branchId, mode, booking, lineId, monthlyClosed, monthlyBackMonth, zones, models }: {
+  branches: { id: string; name: string }[]; branchId: string; mode: 'booking' | 'storefront'; booking: BookingSettings; lineId: string | null; monthlyClosed: boolean; monthlyBackMonth: number | null; zones: ZoneRow[]; models: ModelRow[]
 }) {
   const router = useRouter()
   const [rows, setRows] = useState<{ key: number; zone: ZoneRow }[]>(zones.map((zone, i) => ({ key: i, zone })))
@@ -239,48 +378,63 @@ export default function WebSettingsClient({ branches, branchId, lineId, monthlyC
     setNextKey(k => k + 1)
   }
 
+  const isBooking = mode === 'booking'
+
   return (
     <>
-      <SettingsHeader title="เว็บหน้าร้าน" sub="โซนค่าส่ง · รุ่นที่โชว์บนเว็บ" />
+      <SettingsHeader title="เว็บหน้าร้าน" sub={isBooking ? 'ระบบจองออนไลน์' : 'โซนค่าส่ง · รุ่นที่โชว์บนเว็บ'} />
 
       <Section title="สาขา">
         <div style={{ padding: '10px 16px 14px' }}>
           <select value={branchId} onChange={e => router.push(`/owner/settings/web?branch=${e.target.value}`)} style={inputStyle}>
             {branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>
-          <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '6px', lineHeight: 1.6 }}>
-            ปุ่มจองบนเว็บจะเด้งไปไลน์ {lineId ? <b>{lineId}</b> : <b style={{ color: '#dc2626' }}>(สาขานี้ยังไม่ได้ตั้ง LINE ID ใน ตั้งค่า &gt; ร้านค้า)</b>}
+          {/* ป้ายบอกโหมดของสาขาที่เลือก */}
+          <div style={{ marginTop: '8px', padding: '8px 12px', borderRadius: '8px', fontSize: '12px', lineHeight: 1.6, ...(isBooking
+            ? { background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1d4ed8' }
+            : { background: '#f0fdf4', border: '1px solid #bbf7d0', color: '#15803d' }) }}>
+            {isBooking
+              ? <>โหมด <b>ระบบจองออนไลน์</b> — ลูกค้าจองจบบนเว็บ{booking.slug && <> · ลิงก์: <b>/book/{booking.slug}</b></>}</>
+              : <>โหมด <b>หน้าร้าน (เด้งไลน์)</b> — ปุ่มจองเด้งไป {lineId ? <b>{lineId}</b> : <b style={{ color: '#dc2626' }}>(ยังไม่ได้ตั้ง LINE ID ใน ตั้งค่า &gt; ร้านค้า)</b>}</>}
           </div>
         </div>
       </Section>
 
-      <Section title="รายเดือน">
-        <MonthlyClosedCard branchId={branchId} initialClosed={monthlyClosed} initialMonth={monthlyBackMonth} />
-      </Section>
+      {isBooking ? (
+        <Section title="ตั้งค่าระบบจองออนไลน์">
+          <BookingSettingsCard branchId={branchId} initial={booking} />
+        </Section>
+      ) : (
+        <>
+          <Section title="รายเดือน">
+            <MonthlyClosedCard branchId={branchId} initialClosed={monthlyClosed} initialMonth={monthlyBackMonth} />
+          </Section>
 
-      <Section title="โซนค่าส่ง / รับคืน">
-        <div style={{ padding: '10px 16px 12px', fontSize: '11px', color: '#6b7280', lineHeight: 1.7 }}>
-          ค่าที่ตั้งคือ <b>ต่อเที่ยว</b> (ส่ง 1 เที่ยว + รับคืน 1 เที่ยว คิดแยกกัน) เว็บแสดงเป็น &quot;ค่าส่งโดยประมาณ&quot; และพนักงานยืนยันตัวเลขจริงในไลน์<br />
-          • รายวัน/สัปดาห์: ช่องว่าง = โซนนี้ไม่ให้บริการส่งแบบสั้น<br />
-          • รายเดือน: ช่องว่าง = ให้เว็บบอกลูกค้า &quot;สอบถามค่าส่ง&quot; (ใส่ 0 = ฟรี)<br />
-          • เช่า 90 วันขึ้นไป ระบบคิดส่งฟรีให้อัตโนมัติ ไม่ต้องตั้งค่า
-        </div>
-        {rows.map(r => (
-          <ZoneCard key={r.key} branchId={branchId} initial={r.zone} onDeleted={() => setRows(prev => prev.filter(x => x.key !== r.key))} />
-        ))}
-        <div style={{ padding: '0 16px 16px' }}>
-          <button onClick={addZone} style={{ ...smallBtn, background: '#fff', color: '#111827', border: '1.5px dashed #9ca3af', width: '100%', padding: '10px' }}>+ เพิ่มโซน</button>
-        </div>
-      </Section>
+          <Section title="โซนค่าส่ง / รับคืน">
+            <div style={{ padding: '10px 16px 12px', fontSize: '11px', color: '#6b7280', lineHeight: 1.7 }}>
+              ค่าที่ตั้งคือ <b>ต่อเที่ยว</b> (ส่ง 1 เที่ยว + รับคืน 1 เที่ยว คิดแยกกัน) เว็บแสดงเป็น &quot;ค่าส่งโดยประมาณ&quot; และพนักงานยืนยันตัวเลขจริงในไลน์<br />
+              • รายวัน/สัปดาห์: ช่องว่าง = โซนนี้ไม่ให้บริการส่งแบบสั้น<br />
+              • รายเดือน: ช่องว่าง = ให้เว็บบอกลูกค้า &quot;สอบถามค่าส่ง&quot; (ใส่ 0 = ฟรี)<br />
+              • เช่า 90 วันขึ้นไป ระบบคิดส่งฟรีให้อัตโนมัติ ไม่ต้องตั้งค่า
+            </div>
+            {rows.map(r => (
+              <ZoneCard key={r.key} branchId={branchId} initial={r.zone} onDeleted={() => setRows(prev => prev.filter(x => x.key !== r.key))} />
+            ))}
+            <div style={{ padding: '0 16px 16px' }}>
+              <button onClick={addZone} style={{ ...smallBtn, background: '#fff', color: '#111827', border: '1.5px dashed #9ca3af', width: '100%', padding: '10px' }}>+ เพิ่มโซน</button>
+            </div>
+          </Section>
 
-      <Section title="รุ่นรถที่โชว์บนเว็บ">
-        <div style={{ padding: '10px 16px 12px', fontSize: '11px', color: '#6b7280', lineHeight: 1.7 }}>
-          แสดงเฉพาะรุ่นที่สาขามีรถจริงและตั้งราคารายวันไว้แล้ว (ตั้งราคาที่ ตั้งค่า &gt; ร้านค้า &gt; ราคา) ราคาบนเว็บดึงจากระบบอัตโนมัติ ไม่ต้องกรอกซ้ำ
-        </div>
-        {models.length === 0
-          ? <div style={{ padding: '0 16px 16px', fontSize: '12px', color: '#9ca3af' }}>สาขานี้ยังไม่มีรถ</div>
-          : models.map(m => <ModelCard key={`${m.brand}__${m.model}`} branchId={branchId} initial={m} />)}
-      </Section>
+          <Section title="รุ่นรถที่โชว์บนเว็บ">
+            <div style={{ padding: '10px 16px 12px', fontSize: '11px', color: '#6b7280', lineHeight: 1.7 }}>
+              แสดงเฉพาะรุ่นที่สาขามีรถจริงและตั้งราคารายวันไว้แล้ว (ตั้งราคาที่ ตั้งค่า &gt; ร้านค้า &gt; ราคา) ราคาบนเว็บดึงจากระบบอัตโนมัติ ไม่ต้องกรอกซ้ำ
+            </div>
+            {models.length === 0
+              ? <div style={{ padding: '0 16px 16px', fontSize: '12px', color: '#9ca3af' }}>สาขานี้ยังไม่มีรถ</div>
+              : models.map(m => <ModelCard key={`${m.brand}__${m.model}`} branchId={branchId} initial={m} />)}
+          </Section>
+        </>
+      )}
     </>
   )
 }
