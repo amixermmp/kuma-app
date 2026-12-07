@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Section, SettingsHeader, Toggle } from '../_shared'
-import { compressImagePng } from '@/lib/compressImage'
+import { compressImagePng, compressImage } from '@/lib/compressImage'
 
 export type ZoneRow = {
   id: string | null
@@ -230,6 +230,75 @@ function MonthlyClosedCard({ branchId, initialClosed, initialMonth }: { branchId
 export type BookingSettings = {
   enabled: boolean; slug: string | null; fee: number; promptpayId: string; qrUrl: string | null
   deliveryEnabled: boolean; deliveryFee: number; deliveryRadiusKm: number; shopLat: number | null; shopLng: number | null
+  reviewPhotos: string[]
+}
+
+// แผงจัดการรูปรีวิวบนเว็บจอง (เพิ่ม/ลบ/เรียงลำดับ) — บันทึกทันทีทุกครั้งที่เปลี่ยน
+function ReviewPhotosCard({ branchId, initial }: { branchId: string; initial: string[] }) {
+  const [photos, setPhotos] = useState<string[]>(initial)
+  const [msg, setMsg] = useState('')
+  const [uploading, setUploading] = useState(false)
+  const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(''), 4000) }
+
+  const persist = async (next: string[]) => {
+    const prev = photos
+    setPhotos(next)
+    const r = await post('/api/owner/web/branch-settings', { branch_id: branchId, web_review_photos: next })
+    if (r.ok) flash('✅ บันทึกแล้ว'); else { setPhotos(prev); flash('❌ ' + r.error) }
+  }
+
+  const addFiles = async (files: FileList) => {
+    setUploading(true)
+    try {
+      const uploaded: string[] = []
+      for (const file of Array.from(files)) {
+        const blob = await compressImage(file, 180, 1000) // รูปรีวิว = ภาพถ่าย ใช้ JPG ประหยัดขนาด
+        const fd = new FormData()
+        fd.append('file', new File([blob], 'review.jpg', { type: 'image/jpeg' }))
+        fd.append('folder', 'web-reviews')
+        const res = await fetch('/api/owner/upload', { method: 'POST', body: fd })
+        const data = await res.json()
+        if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`)
+        uploaded.push(data.url)
+      }
+      await persist([...photos, ...uploaded])
+    } catch (e) {
+      flash('❌ ' + (e instanceof Error ? e.message : 'อัพโหลดไม่สำเร็จ'))
+    } finally { setUploading(false) }
+  }
+
+  const removeAt = (i: number) => { if (window.confirm('ลบรูปรีวิวนี้?')) persist(photos.filter((_, idx) => idx !== i)) }
+  const move = (i: number, dir: -1 | 1) => {
+    const j = i + dir
+    if (j < 0 || j >= photos.length) return
+    const next = [...photos];[next[i], next[j]] = [next[j], next[i]]; persist(next)
+  }
+
+  return (
+    <div style={{ padding: '10px 16px 16px' }}>
+      <div style={{ fontSize: '11px', color: '#6b7280', lineHeight: 1.7, marginBottom: '10px' }}>
+        รูปรีวิวลูกค้าที่โชว์เป็นแถบเลื่อนบนเว็บจอง — เพิ่มได้ทีละหลายรูป กด ◀▶ เพื่อสลับลำดับ · ไม่มีรูป = ซ่อนแถบนี้บนเว็บ
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+        {photos.map((url, i) => (
+          <div key={url + i} style={{ position: 'relative', borderRadius: '8px', overflow: 'hidden', border: '1px solid #e5e7eb', aspectRatio: '3/4', background: '#f3f4f6' }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={url} alt={`รีวิว ${i + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            <button onClick={() => removeAt(i)} style={{ position: 'absolute', top: 4, right: 4, width: 22, height: 22, borderRadius: '50%', border: 'none', background: 'rgba(220,38,38,.9)', color: '#fff', fontSize: 12, cursor: 'pointer', lineHeight: 1 }}>✕</button>
+            <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, display: 'flex', justifyContent: 'space-between', background: 'rgba(17,24,39,.7)' }}>
+              <button onClick={() => move(i, -1)} disabled={i === 0} style={{ flex: 1, border: 'none', background: 'none', color: i === 0 ? '#6b7280' : '#fff', fontSize: 13, cursor: i === 0 ? 'default' : 'pointer', padding: '2px 0' }}>◀</button>
+              <button onClick={() => move(i, 1)} disabled={i === photos.length - 1} style={{ flex: 1, border: 'none', background: 'none', color: i === photos.length - 1 ? '#6b7280' : '#fff', fontSize: 13, cursor: i === photos.length - 1 ? 'default' : 'pointer', padding: '2px 0' }}>▶</button>
+            </div>
+          </div>
+        ))}
+        <label style={{ aspectRatio: '3/4', borderRadius: '8px', border: '1.5px dashed #9ca3af', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', fontSize: 12, color: '#6b7280', textAlign: 'center', background: '#fff' }}>
+          {uploading ? 'กำลังอัป...' : '+ เพิ่มรูป'}
+          <input type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={e => { if (e.target.files?.length) addFiles(e.target.files) }} />
+        </label>
+      </div>
+      {msg && <div style={{ fontSize: '12px', marginTop: '8px', color: msg.startsWith('✅') ? '#16a34a' : '#dc2626' }}>{msg}</div>}
+    </div>
+  )
 }
 
 // แผงตั้งค่า "ระบบจองออนไลน์" (โหมดจอง เช่น บางแสน) — กรอกครบแล้วกดบันทึกทีเดียว
@@ -355,7 +424,7 @@ function BookingSettingsCard({ branchId, initial }: { branchId: string; initial:
 
       {/* โน้ตเนื้อหาที่ยังฮาร์ดโค้ด */}
       <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '10px', padding: '10px 12px', fontSize: '11px', color: '#92400e', lineHeight: 1.7, marginBottom: '14px' }}>
-        <b>รูปรีวิว</b> และ <b>เงื่อนไข/สัญญาเช่า</b> บนเว็บจอง ตอนนี้ตั้งค่าในโค้ด (แก้ผ่านทีมพัฒนา) — เตรียมทำให้แก้เองได้ในขั้นถัดไป
+        <b>เงื่อนไข/สัญญาเช่า</b> บนเว็บจอง ตอนนี้ตั้งค่าในโค้ด (แก้ผ่านทีมพัฒนา) เพราะเป็นเอกสารกฎหมาย
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -401,9 +470,14 @@ export default function WebSettingsClient({ branches, branchId, mode, booking, l
       </Section>
 
       {isBooking ? (
-        <Section title="ตั้งค่าระบบจองออนไลน์">
-          <BookingSettingsCard branchId={branchId} initial={booking} />
-        </Section>
+        <>
+          <Section title="ตั้งค่าระบบจองออนไลน์">
+            <BookingSettingsCard branchId={branchId} initial={booking} />
+          </Section>
+          <Section title="รูปรีวิวบนเว็บ">
+            <ReviewPhotosCard branchId={branchId} initial={booking.reviewPhotos} />
+          </Section>
+        </>
       ) : (
         <>
           <Section title="รายเดือน">

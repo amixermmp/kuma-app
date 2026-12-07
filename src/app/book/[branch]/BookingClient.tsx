@@ -159,8 +159,10 @@ function shopIcon(L: any) {
 }
 
 export default function BookingClient({
-  branchId, branchName, fee, qrImageUrl, fleet, delivery, slug,
-}: { branchId: string; branchName: string; fee: number; promptpayReady: boolean; qrImageUrl?: string | null; fleet: FleetModel[]; delivery: WebDeliveryConfig; slug: string }) {
+  branchId, branchName, fee, qrImageUrl, fleet, delivery, reviewPhotos, slug,
+}: { branchId: string; branchName: string; fee: number; promptpayReady: boolean; qrImageUrl?: string | null; fleet: FleetModel[]; delivery: WebDeliveryConfig; reviewPhotos?: string[] | null; slug: string }) {
+  // null = ยังไม่ตั้งในหลังบ้าน → ใช้รูปตั้งต้นในโค้ด; [] = ตั้งเป็นว่าง → ซ่อนแถบรูปรีวิว
+  const reviewImgs = reviewPhotos ?? REVIEW_PHOTOS
   const [step, setStep] = useState<Step>('search')
   const def = useRef(defaultRange())
   const [fromLocal, setFromLocal] = useState(def.current.from)
@@ -580,14 +582,16 @@ export default function BookingClient({
               </div>
             ))}
           </div>
-          <div className="krevphotos" aria-label="รูปรีวิวจากลูกค้า">
-            <div className="krevphotos-track">
-              {[...REVIEW_PHOTOS, ...REVIEW_PHOTOS].map((src, i) => (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img key={i} src={src} alt="รีวิวจากลูกค้า Kuma บางแสน" loading="lazy" aria-hidden={i >= REVIEW_PHOTOS.length} />
-              ))}
+          {reviewImgs.length > 0 && (
+            <div className="krevphotos" aria-label="รูปรีวิวจากลูกค้า">
+              <div className="krevphotos-track">
+                {[...reviewImgs, ...reviewImgs].map((src, i) => (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img key={i} src={src} alt="รีวิวจากลูกค้า Kuma บางแสน" loading="lazy" aria-hidden={i >= reviewImgs.length} />
+                ))}
+              </div>
             </div>
-          </div>
+          )}
           <div style={{ textAlign: 'center', marginTop: 24 }}>
             <a href={GOOGLE.reviewsUrl} target="_blank" rel="noopener noreferrer" className="krev-more">ดูรีวิวทั้งหมดใน Google →</a>
           </div>

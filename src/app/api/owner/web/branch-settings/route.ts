@@ -47,6 +47,14 @@ export async function POST(request: Request) {
   // QR / พร้อมเพย์
   if (body.promptpay_id !== undefined) patch.promptpay_id = body.promptpay_id === '' ? null : String(body.promptpay_id).trim()
   if (body.web_qr_url !== undefined) patch.web_qr_url = body.web_qr_url === '' ? null : String(body.web_qr_url)
+  // รูปรีวิวบนเว็บจอง (รายการ URL ตามลำดับที่โชว์)
+  if (body.web_review_photos !== undefined) {
+    const arr = body.web_review_photos
+    if (!Array.isArray(arr) || arr.length > 40 || arr.some((u: unknown) => typeof u !== 'string' || u.length > 1000)) {
+      return NextResponse.json({ error: 'รูปรีวิวไม่ถูกต้อง (สูงสุด 40 รูป)' }, { status: 400 })
+    }
+    patch.web_review_photos = arr
+  }
 
   if (Object.keys(patch).length === 0) return NextResponse.json({ error: 'ไม่มีอะไรให้บันทึก' }, { status: 400 })
 

@@ -43,6 +43,12 @@ export default async function BookPage({ params }: { params: { branch: string } 
   }
   const fleet = Array.from(fleetMap.values()).sort((a, b) => (a.daily_rate || 1e9) - (b.daily_rate || 1e9))
 
+  // รูปรีวิวตั้งจากหลังบ้าน (per-branch) — null = ยังไม่เคยตั้ง (คอลัมน์อาจยังไม่มี) ให้ BookingClient fallback รูปในโค้ด
+  let reviewPhotos: string[] | null = null
+  const { data: rp, error: rpErr } = await admin
+    .from('branch_settings').select('web_review_photos').eq('branch_id', branch.branchId).maybeSingle()
+  if (!rpErr && Array.isArray(rp?.web_review_photos)) reviewPhotos = (rp!.web_review_photos as unknown[]).filter((u): u is string => typeof u === 'string')
+
   return (
     <BookingClient
       branchId={branch.branchId}
@@ -52,6 +58,7 @@ export default async function BookPage({ params }: { params: { branch: string } 
       qrImageUrl={branch.qrImageUrl}
       fleet={fleet}
       delivery={branch.delivery}
+      reviewPhotos={reviewPhotos}
       slug={params.branch}
     />
   )

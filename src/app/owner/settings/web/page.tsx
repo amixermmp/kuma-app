@@ -65,6 +65,13 @@ export default async function WebSettingsPage({ searchParams }: { searchParams: 
 
   const s = settingsRes.data
   const isBookingMode = s?.web_booking_enabled === true
+
+  // รูปรีวิว (ดึงแยก กันพังถ้าคอลัมน์ยังไม่มี) — ว่าง = ยังไม่ตั้ง
+  let reviewPhotos: string[] = []
+  const { data: rp, error: rpErr } = await admin
+    .from('branch_settings').select('web_review_photos').eq('branch_id', branch.id).maybeSingle()
+  if (!rpErr && Array.isArray(rp?.web_review_photos)) reviewPhotos = (rp!.web_review_photos as unknown[]).filter((u): u is string => typeof u === 'string')
+
   const booking = {
     enabled: s?.web_booking_enabled === true,
     slug: s?.web_slug ?? null,
@@ -76,6 +83,7 @@ export default async function WebSettingsPage({ searchParams }: { searchParams: 
     deliveryRadiusKm: s?.delivery_radius_km == null ? 0 : Number(s.delivery_radius_km),
     shopLat: s?.shop_lat == null ? null : Number(s.shop_lat),
     shopLng: s?.shop_lng == null ? null : Number(s.shop_lng),
+    reviewPhotos,
   }
 
   return (
