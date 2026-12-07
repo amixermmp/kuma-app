@@ -28,6 +28,8 @@ const REVIEWS = [
   { name: 'pimmemoo', stars: 5, text: 'ร้านนี้ราคาน่ารัก บริการประทับใจมากค่ะ จองรถรุ่นนึงไว้แต่รถใช้ไม่ได้ ก็เลยอัปเกรดให้เป็นอีกรุ่น รถขับดี มีหมวกกันน็อกให้ บริการน่ารัก ไว้จะมาอุดหนุนนะคะ', date: 'เดือนที่แล้ว' },
   { name: 'ach', stars: 5, text: 'มาเช่ารถมอเตอร์ไซค์ร้านนี้ ดีมาก เป็นนักศึกษาฟรีมัดจำด้วย ราคาเช่าคุ้มดี เงื่อนไขและใช้เอกสารไม่ยุ่งยาก ประทับใจมากๆ ค่ะ เป็นกันเองมาก มีแถมเสื่อให้ไปนั่งที่หาดด้วย', date: '4 เดือนที่แล้ว' },
 ]
+// รูปรีวิวจริงจากลูกค้า (กรอบแบรนด์ หน้าลูกค้าปิดไว้) — ใช้ในแถบเลื่อนอัตโนมัติ
+const REVIEW_PHOTOS = Array.from({ length: 8 }, (_, i) => `/images/reviews/review-${i + 1}.jpg`)
 
 function calcDays(fromLocal: string, toLocal: string): number {
   const s = new Date(fromLocal), e = new Date(toLocal)
@@ -508,6 +510,14 @@ export default function BookingClient({
               </div>
             ))}
           </div>
+          <div className="krevphotos" aria-label="รูปรีวิวจากลูกค้า">
+            <div className="krevphotos-track">
+              {[...REVIEW_PHOTOS, ...REVIEW_PHOTOS].map((src, i) => (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img key={i} src={src} alt="รีวิวจากลูกค้า Kuma บางแสน" loading="lazy" aria-hidden={i >= REVIEW_PHOTOS.length} />
+              ))}
+            </div>
+          </div>
           <div style={{ textAlign: 'center', marginTop: 24 }}>
             <a href={GOOGLE.reviewsUrl} target="_blank" rel="noopener noreferrer" className="krev-more">ดูรีวิวทั้งหมดใน Google →</a>
           </div>
@@ -950,6 +960,17 @@ const styles = `@import url('https://fonts.googleapis.com/css2?family=Kanit:ital
   .krev-date { font-size: 12px; color: var(--gray); opacity: .7; flex-shrink: 0; }
   .krev-more { color: var(--red); font-weight: 700; text-decoration: none; font-size: 14px; }
   @media (min-width: 820px) { .kreviews { grid-template-columns: repeat(3, 1fr); } }
+  /* รูปรีวิว — แถบเลื่อนอัตโนมัติ */
+  .krevphotos { margin-top: 22px; overflow: hidden; position: relative;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+            mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
+  .krevphotos-track { display: flex; gap: 14px; width: max-content; animation: krevscroll 55s linear infinite; }
+  .krevphotos:hover .krevphotos-track { animation-play-state: paused; }
+  .krevphotos img { width: 230px; height: 230px; flex-shrink: 0; border-radius: 16px; object-fit: cover;
+    border: 1px solid var(--border); box-shadow: 0 10px 28px rgba(0,0,0,.12); }
+  @keyframes krevscroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+  @media (prefers-reduced-motion: reduce) { .krevphotos-track { animation: none; } .krevphotos { overflow-x: auto; -webkit-overflow-scrolling: touch; } }
+  @media (min-width: 820px) { .krevphotos img { width: 280px; height: 280px; } }
 
   /* CONTACT */
   .kcontact { display: grid; grid-template-columns: 1fr; gap: 16px; }
