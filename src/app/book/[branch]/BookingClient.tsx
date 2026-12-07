@@ -159,8 +159,8 @@ function shopIcon(L: any) {
 }
 
 export default function BookingClient({
-  branchId, branchName, fee, qrImageUrl, fleet, delivery, reviewPhotos, shopAddress, slug,
-}: { branchId: string; branchName: string; fee: number; promptpayReady: boolean; qrImageUrl?: string | null; fleet: FleetModel[]; delivery: WebDeliveryConfig; reviewPhotos?: string[] | null; shopAddress?: string | null; slug: string }) {
+  branchId, branchName, fee, qrImageUrl, fleet, delivery, reviewPhotos, slug,
+}: { branchId: string; branchName: string; fee: number; promptpayReady: boolean; qrImageUrl?: string | null; fleet: FleetModel[]; delivery: WebDeliveryConfig; reviewPhotos?: string[] | null; slug: string }) {
   // null = ยังไม่ตั้งในหลังบ้าน → ใช้รูปตั้งต้นในโค้ด; [] = ตั้งเป็นว่าง → ซ่อนแถบรูปรีวิว
   const reviewImgs = reviewPhotos ?? REVIEW_PHOTOS
   const [step, setStep] = useState<Step>('search')
@@ -193,7 +193,7 @@ export default function BookingClient({
   const [result, setResult] = useState<DoneResult | null>(null)
 
   // ── บริการรับ-ส่งถึงที่ (ปักหมุด 1 จุด เลือกส่ง/รับคืนอิสระ ค่าบริการเก็บหน้างาน) ──
-  const [deliveryMode, setDeliveryMode] = useState<'shop' | 'offsite'>('shop')
+  const [deliveryMode, setDeliveryMode] = useState<'shop' | 'offsite' | null>(null)
   const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null)
   const [placeName, setPlaceName] = useState('')
   const [geoBusy, setGeoBusy] = useState(false)
@@ -356,7 +356,7 @@ export default function BookingClient({
 
   function resetToSearch() {
     setStep('search'); setHold(null); setSelected(null); setSlipB64(''); setSlipPreview(''); setResult(null); setErr('')
-    setDeliveryMode('shop'); setPin(null); setPlaceName('')
+    setDeliveryMode(null); setPin(null); setPlaceName('')
   }
 
   function applyPreset(startOffset: number, len: number) {
@@ -744,14 +744,17 @@ export default function BookingClient({
       {step === 'form' && selected && (
         <>
           <style dangerouslySetInnerHTML={{ __html: `
-            .kdeliv-head { display:flex; align-items:center; gap:12px; }
-            .kdeliv-head-main { flex:1; min-width:0; }
-            .kdeliv-sub { font-size:12.5px; color:var(--text2); line-height:1.45; margin-top:2px; }
-            .kswitch { flex-shrink:0; position:relative; width:48px; height:28px; border-radius:999px; border:none; background:#d1d5db; cursor:pointer; transition:background .18s; padding:0; }
-            .kswitch.on { background:var(--red); }
-            .kswitch-knob { position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.25); transition:transform .18s; }
-            .kswitch.on .kswitch-knob { transform:translateX(20px); }
-            .kpickup-note { display:flex; gap:8px; margin-top:12px; padding:11px 13px; background:#f8fafc; border:1px solid var(--border); border-radius:11px; font-size:12.5px; color:var(--text2); line-height:1.5; }
+            .kpick-list { display:flex; flex-direction:column; gap:10px; }
+            .kpick { display:flex; align-items:flex-start; gap:11px; width:100%; text-align:left; background:#fff; border:1.5px solid var(--border); border-radius:14px; padding:13px 14px; cursor:pointer; transition:border-color .15s, background .15s; }
+            .kpick.on { border-color:var(--red); background:#fff5f7; }
+            .kpick-radio { flex-shrink:0; width:20px; height:20px; border-radius:50%; border:2px solid var(--gray); margin-top:1px; position:relative; transition:border-color .15s; }
+            .kpick.on .kpick-radio { border-color:var(--red); }
+            .kpick.on .kpick-radio::after { content:''; position:absolute; inset:3px; border-radius:50%; background:var(--red); }
+            .kpick-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; }
+            .kpick-t { font-size:14.5px; font-weight:800; color:var(--text); display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
+            .kpick-tag { font-size:11.5px; font-weight:800; padding:2px 8px; border-radius:999px; background:#fef2f2; color:var(--red); }
+            .kpick-tag.free { background:#ecfdf5; color:#059669; }
+            .kpick-d { font-size:12px; color:var(--text2); line-height:1.5; }
             .kicx { vertical-align:-0.18em; margin-right:5px; }
             .kmap-box { width:100%; height:260px; border-radius:12px; overflow:hidden; border:1px solid var(--border); background:#e5e7eb; }
             .kmap-box .leaflet-container { height:100%; width:100%; }
@@ -819,31 +822,26 @@ export default function BookingClient({
             <div className="info-row"><span className="info-key">ค่าจองวันนี้</span><span className="info-val" style={{ color: 'var(--red)' }}>฿{fee.toLocaleString()}</span></div>
           </div>
 
-          {/* วิธีรับรถ: ค่าเริ่มต้น=มารับที่ร้าน (พนักงานยืนยันตอนทำสัญญา) · เปิดสวิตช์=ส่งถึงที่ (ปักหมุด จำกัดรัศมี ค่าบริการเก็บหน้างาน) */}
+          {/* วิธีรับรถ: ต้องเลือก 1 อย่างก่อนยืนยัน — รับเองหน้าร้าน (ฟรี) / จัดส่ง (ปักหมุด จำกัดรัศมี ค่าบริการเก็บหน้างาน) */}
           {delivery.enabled && (
             <div className="card">
-              <div className="kdeliv-head">
-                <div className="kdeliv-head-main">
-                  <div className="card-title" style={{ marginBottom: 0 }}>ให้ส่งรถถึงที่</div>
-                  <div className="kdeliv-sub">{deliveryMode === 'offsite' ? 'คิดค่าบริการตามระยะทาง เก็บตอนรับรถ' : 'ค่าเริ่มต้น: มารับรถเองที่ร้าน'}</div>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={deliveryMode === 'offsite'}
-                  className={`kswitch ${deliveryMode === 'offsite' ? 'on' : ''}`}
-                  onClick={() => setDeliveryMode(deliveryMode === 'offsite' ? 'shop' : 'offsite')}
-                >
-                  <span className="kswitch-knob" aria-hidden="true" />
+              <div className="card-title">เลือกวิธีรับรถ *</div>
+              <div className="kpick-list">
+                <button type="button" className={`kpick ${deliveryMode === 'shop' ? 'on' : ''}`} onClick={() => setDeliveryMode('shop')}>
+                  <span className="kpick-radio" aria-hidden="true" />
+                  <span className="kpick-main">
+                    <span className="kpick-t">รับเองหน้าร้าน <span className="kpick-tag free">ไม่มีค่าบริการ</span></span>
+                    <span className="kpick-d">ร้านอยู่ตรงข้ามกับจุดลงรถตู้ หน้าม.บูรพา<br />ใกล้จุดขึ้นรถตู้ Van49 แค่ 100 เมตร</span>
+                  </span>
+                </button>
+                <button type="button" className={`kpick ${deliveryMode === 'offsite' ? 'on' : ''}`} onClick={() => setDeliveryMode('offsite')}>
+                  <span className="kpick-radio" aria-hidden="true" />
+                  <span className="kpick-main">
+                    <span className="kpick-t">บริการจัดส่ง <span className="kpick-tag">ค่าบริการ ฿{delivery.fee.toLocaleString()}</span></span>
+                    <span className="kpick-d">รัศมีจัดส่งไม่เกิน {delivery.radiusKm} กม. จากร้าน<br />อาจมีเวลาคลาดเคลื่อนจากสภาพการจราจรวันนั้นๆ</span>
+                  </span>
                 </button>
               </div>
-
-              {deliveryMode === 'shop' && (
-                <div className="kpickup-note">
-                  <Icon name="store" size={16} style={{ flexShrink: 0, marginTop: 1, color: 'var(--text2)' }} />
-                  <span>มารับรถเองที่ร้าน{shopAddress ? ` · ${shopAddress}` : ''} — จุดรับและเวลา พนักงานจะยืนยันอีกครั้งตอนทำสัญญาค่ะ</span>
-                </div>
-              )}
 
               {deliveryMode === 'offsite' && (
                 <div style={{ marginTop: 12 }}>
@@ -940,10 +938,11 @@ export default function BookingClient({
             </button>
             <button
               className="btn btn-primary"
-              disabled={busy || !agreeTerms || (deliveryMode === 'offsite' && (!pin || outOfRange))}
+              disabled={busy || !agreeTerms || (delivery.enabled && !deliveryMode) || (deliveryMode === 'offsite' && (!pin || outOfRange))}
               onClick={doConfirm}
             >
               {busy ? 'กำลังยืนยัน…'
+                : delivery.enabled && !deliveryMode ? 'เลือกวิธีรับรถก่อน'
                 : deliveryMode === 'offsite' && outOfRange ? 'จุดส่งเกินเขตบริการ'
                 : deliveryMode === 'offsite' && !pin ? 'ปักหมุดจุดรับรถก่อน'
                 : `ยืนยันจอง — จ่ายค่าจอง ฿${fee.toLocaleString()}`}
