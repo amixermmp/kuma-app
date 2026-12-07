@@ -197,6 +197,10 @@ export default function BookingClient({
   const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null)
   const [placeName, setPlaceName] = useState('')
   const [geoBusy, setGeoBusy] = useState(false)
+  // ค้นหาสถานที่ (Nominatim/OSM — ฟรี ไม่ต้องคีย์) → เลือกแล้วเด้งหมุด
+  const [searchQ, setSearchQ] = useState('')
+  const [searchResults, setSearchResults] = useState<{ label: string; lat: number; lng: number }[]>([])
+  const [searching, setSearching] = useState(false)
   const mapRef = useRef<HTMLDivElement>(null)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const mapObj = useRef<any>(null)
@@ -290,6 +294,50 @@ export default function BookingClient({
       () => { setGeoBusy(false); setErr('ขออนุญาตเข้าถึงตำแหน่งไม่สำเร็จ กรุณาปักหมุดเองบนแผนที่ค่ะ') },
       { enableHighAccuracy: true, timeout: 10000 },
     )
+  }
+
+  // ค้นหาสถานที่ (พิมพ์แล้วหยุด 0.6 วิ ค่อยยิง — เบาต่อ Nominatim ฟรี) ไบแอสในไทย/ใกล้ร้าน
+  useEffect(() => {
+    const q = searchQ.trim()
+    if (deliveryMode !== 'offsite' || q.length < 3) { setSearchResults([]); return }
+    const ctrl = new AbortController()
+    const t = setTimeout(async () => {
+      setSearching(true)
+      try {
+        const params = new URLSearchParams({ format: 'json', q, limit: '6', 'accept-language': 'th', countrycodes: 'th' })
+        if (delivery.shopLat != null && delivery.shopLng != null) {
+          const d = 0.45
+          params.set('viewbox', `${delivery.shopLng - d},${delivery.shopLat + d},${delivery.shopLng + d},${delivery.shopLat - d}`)
+        }
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?${params.toString()}`, { signal: ctrl.signal, headers: { Accept: 'application/json' } })
+        const data = await res.json()
+        if (Array.isArray(data)) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          setSearchResults(data.map((d: any) => ({ label: String(d.display_name), lat: Number(d.lat), lng: Number(d.lon) })).filter((r: { lat: number; lng: number }) => Number.isFinite(r.lat) && Number.isFinite(r.lng)))
+        }
+      } catch { /* ยกเลิก/เน็ตล่ม — เงียบไว้ */ }
+      finally { setSearching(false) }
+    }, 600)
+    return () => { clearTimeout(t); ctrl.abort() }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchQ, deliveryMode])
+
+  function selectSearchResult(r: { label: string; lat: number; lng: number }) {
+    const ll = { lat: r.lat, lng: r.lng }
+    setPin(ll)
+    setSearchResults([])
+    const short = r.label.split(',')[0]
+    setSearchQ(short)
+    if (!placeName) setPlaceName(short)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const L = (window as any).L
+    if (mapObj.current && L) {
+      mapObj.current.setView([ll.lat, ll.lng], 16)
+      if (!markerObj.current) {
+        markerObj.current = L.marker(ll, { draggable: true, icon: pinIcon(L) }).addTo(mapObj.current)
+        markerObj.current.on('dragend', () => { const p = markerObj.current.getLatLng(); setPin({ lat: p.lat, lng: p.lng }) })
+      } else markerObj.current.setLatLng(ll)
+    }
   }
 
   // นับถอยหลัง hold 10 นาที (ปล่อยให้ติดลบได้ เพื่อเผื่อเวลา grace หลังหมดเวลา)
@@ -783,7 +831,27 @@ export default function BookingClient({
 
               {deliveryMode === 'offsite' && (
                 <div style={{ marginTop: 12 }}>
-                  <div style={{ fontSize: 13, color: 'var(--text2)', marginBottom: 8 }}>ปักหมุดจุดรับรถ (ในรัศมี {delivery.radiusKm} กม.จากร้าน) แล้วเลือกบริการ</div>
+                  <div style={{ fontSize: 13, color: 'var(--text2)', marginBottom: 8 }}>ค้นหาสถานที่ หรือปักหมุดจุดรับรถเอง (ในรัศมี {delivery.radiusKm} กม.จากร้าน)</div>
+                  <div style={{ position: 'relative', marginBottom: 8 }}>
+                    <input
+                      className="field-input"
+                      value={searchQ}
+                      onChange={e => setSearchQ(e.target.value)}
+                      placeholder="ค้นหา เช่น ชื่อโรงแรม / คอนโด / หมู่บ้าน"
+                    />
+                    {searching && <span style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', fontSize: 12, color: 'var(--gray)' }}>กำลังค้นหา…</span>}
+                    {searchResults.length > 0 && (
+                      <div style={{ position: 'absolute', zIndex: 1200, top: '100%', left: 0, right: 0, marginTop: 4, background: '#fff', border: '1px solid var(--border)', borderRadius: 10, boxShadow: '0 10px 28px rgba(0,0,0,.14)', overflow: 'hidden', maxHeight: 240, overflowY: 'auto' }}>
+                        {searchResults.map((r, i) => (
+                          <button key={i} type="button" onClick={() => selectSearchResult(r)}
+                            style={{ display: 'flex', gap: 8, width: '100%', textAlign: 'left', background: 'none', border: 'none', borderBottom: i < searchResults.length - 1 ? '1px solid var(--border)' : 'none', padding: '10px 12px', cursor: 'pointer', fontSize: 13, color: 'var(--text)', lineHeight: 1.45 }}>
+                            <Icon name="pin" size={15} style={{ flexShrink: 0, marginTop: 2, color: 'var(--red)' }} />
+                            <span>{r.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                   <div ref={mapRef} className="kmap-box" />
                   <button type="button" className="btn btn-light" style={{ marginTop: 8 }} disabled={geoBusy} onClick={useCurrentLocation}>
                     {geoBusy ? 'กำลังหาตำแหน่ง…' : <><Icon name="pin" size={16} className="kicx" /> ใช้ตำแหน่งปัจจุบัน</>}
