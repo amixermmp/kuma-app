@@ -371,9 +371,14 @@ export default function BookingClient({
 
         {/* HERO + SEARCH */}
         <header id="top" className="khero">
+          <div className="khero-media" aria-hidden="true">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/images/hero-scooter.jpg" alt="" />
+            <div className="khero-scrim" />
+          </div>
           <div className="khero-inner">
-            <span className="kbadge">🟢 พร้อมรับจองออนไลน์ 24 ชม.</span>
-            <h1>เช่ามอเตอร์ไซค์<br />สาขา{branchName.replace(/^KUMA\s*สาขา/, '')}</h1>
+            <span className="kbadge">พร้อมรับจองออนไลน์ 24 ชม.</span>
+            <h1>เช่ามอเตอร์ไซค์<br /><span className="khl">สาขา{branchName.replace(/^KUMA\s*สาขา/, '')}</span></h1>
             <p>จองออนไลน์จบใน 5 นาที · เลือกรุ่นที่ชอบ · จ่ายค่าจองแค่ ฿{fee.toLocaleString()}</p>
 
             <div id="book" className="ksearch">
@@ -408,6 +413,17 @@ export default function BookingClient({
           <div><strong>100%</strong><span>จองจบในเว็บ</span></div>
           <div><strong>อัตโนมัติ</strong><span>ตรวจสลิปทันที</span></div>
           <div><strong>฿{fee.toLocaleString()}</strong><span>ค่าจองเริ่มต้น</span></div>
+        </section>
+
+        {/* FEATURE BAND */}
+        <section className="kfeature kreveal">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/images/feature-duo.jpg" alt="มอเตอร์ไซค์รุ่นยอดนิยมของ Kuma" />
+          <div className="kfeature-scrim" />
+          <div className="kfeature-in">
+            <div className="kfeature-ey">รุ่นยอดนิยม</div>
+            <h2>สวย ครบ<br />พร้อมขี่ทุกคัน</h2>
+          </div>
         </section>
 
         {/* FLEET */}
@@ -815,11 +831,16 @@ function StepBar({ step }: { step: Step }) {
 }
 
 // ───────────────────────── styles (landing) ─────────────────────────
-const styles = `@import url('https://fonts.googleapis.com/css2?family=Trirong:wght@500;600;700;800&display=swap');
-  .kw { max-width: 100%; margin: 0 auto; background: #fff; color: var(--text); scroll-behavior: smooth; overflow-x: hidden; }
+const styles = `@import url('https://fonts.googleapis.com/css2?family=Kanit:ital,wght@0,400;0,500;0,600;0,700;0,800;1,700;1,800&display=swap');
+  /* DARK CINEMATIC THEME — ทับ design token เฉพาะขอบเขต .kw (ไม่กระทบ flow จอง) */
+  .kw { max-width: 100%; margin: 0 auto; background: #070708; color: #fff; scroll-behavior: smooth; overflow-x: hidden;
+    --text: #ffffff; --text2: rgba(255,255,255,.72); --gray: rgba(255,255,255,.5);
+    --gray-lt: rgba(255,255,255,.06); --border: rgba(255,255,255,.12);
+    --kred: #fb2f4f; --kline: rgba(255,255,255,.12); --kpanel: #101014; }
   .kw * { box-sizing: border-box; }
+  .kw h1, .kw h2, .kw h3 { font-family: 'Kanit', sans-serif; }
 
-  /* LUXE — scroll reveal (IntersectionObserver เติมคลาส .kin ตอนเลื่อนเข้าจอ) */
+  /* scroll reveal (IntersectionObserver เติมคลาส .kin ตอนเลื่อนเข้าจอ) */
   .kreveal { opacity: 0; transform: translateY(26px); transition: opacity .7s cubic-bezier(.22,.61,.36,1), transform .7s cubic-bezier(.22,.61,.36,1); will-change: opacity, transform; }
   .kreveal.kin { opacity: 1; transform: none; }
   @media (prefers-reduced-motion: reduce) { .kreveal { opacity: 1 !important; transform: none !important; transition: none; } }
@@ -939,4 +960,61 @@ const styles = `@import url('https://fonts.googleapis.com/css2?family=Trirong:wg
   .kfooter img { height: 54px; object-fit: contain; }
   .kfooter div { font-size: 14px; font-weight: 700; margin-top: 8px; }
   .kfooter small { font-size: 12px; opacity: .6; display: block; margin-top: 6px; }
+
+  /* ─────────── DARK CINEMATIC OVERRIDES (Velocity-inspired) ─────────── */
+  /* panels → ดำ */
+  .kw .ksearch, .kw .kstats > div, .kw .kfleet-card, .kw .kwhy-card, .kw .kstep,
+  .kw .krating, .kw .krev-card, .kw .kcontact-info { background: var(--kpanel); border-color: var(--kline); }
+  .kw .kstats { background: var(--kline); }
+  .kw .knav { background: rgba(8,8,10,.72); border-bottom: 1px solid var(--kline); }
+
+  /* HERO cinematic + รูปสกู๊ตเตอร์ */
+  .kw .khero { background: #070708; }
+  .kw .khero::after { display: none; }
+  .kw .khero-media { position: absolute; inset: 0; z-index: 0; }
+  .kw .khero-media img { width: 100%; height: 100%; object-fit: cover; object-position: center right; }
+  .kw .khero-scrim { position: absolute; inset: 0;
+    background: linear-gradient(180deg, rgba(7,7,8,.45) 0%, rgba(7,7,8,.3) 35%, rgba(7,7,8,.95) 100%),
+                linear-gradient(90deg, rgba(7,7,8,.82) 0%, rgba(7,7,8,.15) 65%); }
+  .kw .khero-inner { position: relative; z-index: 2; text-align: left; max-width: 1040px; padding: 80px 20px 44px; }
+  .kw .kbadge { background: rgba(251,47,79,.14); border: 1px solid rgba(251,47,79,.5); color: #ffd7de;
+    text-transform: uppercase; letter-spacing: .18em; font-size: 11px; }
+  .kw .khero h1 { font-family: 'Kanit', sans-serif; font-style: italic; font-weight: 800; text-transform: uppercase;
+    font-size: 44px; line-height: .98; letter-spacing: -.5px; margin: 16px 0 12px; }
+  .kw .khero h1 .khl { color: var(--kred); }
+  .kw .khero p { color: rgba(255,255,255,.78); max-width: 440px; }
+  @media (min-width: 820px) { .kw .khero h1 { font-size: 72px; } .kw .khero-inner { padding: 120px 40px 72px; } }
+
+  /* SEARCH card = dark glass */
+  .kw .ksearch { background: rgba(14,14,18,.82); backdrop-filter: blur(12px); color: #fff; max-width: 560px;
+    box-shadow: 0 24px 60px rgba(0,0,0,.55); }
+  .kw .ksearch-fields input { background: #08080b; border-color: var(--kline); color: #fff; color-scheme: dark; }
+  .kw .ksearch-chips button { background: rgba(251,47,79,.12); border: 1px solid rgba(251,47,79,.4); color: #ff9fb0; }
+  .kw .ksearch-chips button:hover { background: var(--kred); color: #fff; }
+
+  /* STATS + section heads = Kanit เอียง */
+  .kw .kstats strong { font-family: 'Kanit', sans-serif; font-style: italic; color: #fff; }
+  .kw .ksec-alt { background: #0b0b0e; }
+  .kw .ksec-head h2 { font-family: 'Kanit', sans-serif; font-style: italic; font-weight: 800;
+    text-transform: uppercase; letter-spacing: .5px; color: #fff; }
+  .kw .krating-num { font-family: 'Kanit', sans-serif; font-style: italic; color: #fff; }
+
+  /* FLEET cards */
+  .kw .kfleet-card:hover { border-color: rgba(251,47,79,.5); box-shadow: 0 16px 40px rgba(0,0,0,.55); transform: translateY(-6px); }
+  .kw .kfleet-btn { background: rgba(251,47,79,.12); color: #ff9fb0; }
+  .kw .kfleet-btn:hover { background: var(--kred); color: #fff; }
+
+  /* FEATURE BAND (รูปเด่น + หัวข้อทับ) */
+  .kw .kfeature { position: relative; min-height: 380px; display: flex; align-items: flex-end; overflow: hidden; }
+  .kw .kfeature img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; }
+  .kw .kfeature-scrim { position: absolute; inset: 0; z-index: 1;
+    background: linear-gradient(180deg, rgba(7,7,8,.15), rgba(7,7,8,.9)); }
+  .kw .kfeature-in { position: relative; z-index: 2; width: 100%; max-width: 1040px; margin: 0 auto; padding: 40px 20px; }
+  .kw .kfeature-ey { color: var(--kred); font-weight: 700; letter-spacing: .2em; font-size: 12px; text-transform: uppercase; }
+  .kw .kfeature h2 { font-family: 'Kanit', sans-serif; font-style: italic; font-weight: 800; text-transform: uppercase;
+    font-size: 34px; line-height: 1; margin-top: 8px; color: #fff; }
+  @media (min-width: 820px) { .kw .kfeature { min-height: 460px; } .kw .kfeature h2 { font-size: 56px; } }
+
+  /* FOOTER */
+  .kw .kfooter { background: #060608; border-top: 1px solid var(--kline); }
 `
