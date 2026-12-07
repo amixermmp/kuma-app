@@ -1004,8 +1004,9 @@ const styles = `@import url('https://fonts.googleapis.com/css2?family=Kanit:ital
   /* panels → ดำ */
   .kw .ksearch, .kw .kstats > div, .kw .kfleet-card, .kw .kwhy-card, .kw .kstep,
   .kw .krating, .kw .krev-card, .kw .kcontact-info { background: var(--kpanel); border-color: var(--kline); }
+  .kw .kcontact-info a { color: #fff; }
   .kw .kmap { border-color: var(--kline); }
-  .kw .kmap-link { background: var(--kpanel); border-color: var(--kline); color: var(--kacc); }
+  .kw .kmap-link { background: var(--kpanel); border-color: var(--kline); color: #fff; }
   .kw .kstats { background: var(--kline); }
   .kw .knav { background: rgba(8,8,10,.72); border-bottom: 1px solid var(--kline); }
 
