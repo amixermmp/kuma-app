@@ -633,8 +633,9 @@ export default function BookingClient({
 
   // ───────────────────────── BOOKING FLOW (select / form / pay / done) ─────────────────────────
   return (
-    <div className="app-wrap" style={{ paddingBottom: 32 }}>
-      <div style={{ background: 'var(--red)', padding: '18px 16px 16px', textAlign: 'center' }}>
+    <div className="app-wrap kflow" style={{ paddingBottom: 32 }}>
+      <style dangerouslySetInnerHTML={{ __html: flowStyles }} />
+      <div style={{ background: 'linear-gradient(135deg,#e0121f 0%,#b30d18 100%)', padding: '18px 16px 16px', textAlign: 'center' }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/kuma-logo.png" alt="Kuma Car Rental" style={{ height: 96, objectFit: 'contain', cursor: 'pointer' }} onClick={resetToSearch} />
         <div style={{ color: '#fff', fontSize: 13, fontWeight: 600, marginTop: 4, opacity: .95 }}>
@@ -666,8 +667,8 @@ export default function BookingClient({
           ) : (
             <div style={{ padding: '4px 0' }}>
               {models.map(m => (
-                <button key={`${m.brand}__${m.model}`} onClick={() => { setSelected(m); setStep('form'); setErr('') }}
-                  style={{ display: 'block', width: 'calc(100% - 24px)', margin: '12px', textAlign: 'left', background: '#fff', border: '1px solid var(--border)', borderRadius: 12, padding: 14, cursor: 'pointer' }}>
+                <button key={`${m.brand}__${m.model}`} className="kmodelcard" onClick={() => { setSelected(m); setStep('form'); setErr('') }}
+                  style={{ display: 'block', width: 'calc(100% - 24px)', margin: '12px', textAlign: 'left', background: '#fff', border: '1px solid var(--border)', borderRadius: 14, padding: 16, cursor: 'pointer' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                     <div>
                       <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--text)' }}>{m.brand} {m.model}</div>
@@ -1045,6 +1046,27 @@ function StepBar({ step }: { step: Step }) {
     </div>
   )
 }
+
+// ─────────── styles (ขั้นตอนจอง) — รีแบรนด์ให้แนวเดียวกับ landing เฉพาะ .kflow ───────────
+// นิยาม design token ใหม่ในขอบเขต .kflow → inline style เดิมที่อ้าง var(--red)/var(--border) รีแบรนด์ตามอัตโนมัติ
+// ไม่กระทบแอปหลังบ้าน (global .card/.btn ไม่ถูกแตะ)
+const flowStyles = `@import url('https://fonts.googleapis.com/css2?family=Kanit:wght@400;500;600;700;800&display=swap');
+  .kflow { font-family:'Kanit',sans-serif;
+    --red:#e0121f; --red-dk:#b30d18; --red-lt:#fff1f2;
+    --text:#18181b; --text2:#52525b; --gray:#9ca3af; --border:#ededf1; }
+  .kflow, .kflow button, .kflow input, .kflow select, .kflow textarea { font-family:'Kanit',sans-serif; }
+  .kflow .card { border:1px solid var(--border); border-radius:16px; box-shadow:0 6px 20px rgba(17,24,39,.06); }
+  .kflow .card-title { font-size:15px; font-weight:800; color:var(--text); }
+  .kflow .field-label { font-weight:700; color:var(--text2); font-size:13px; }
+  .kflow .field-input { border:1.5px solid var(--border); border-radius:10px; padding:12px; font-size:15px; transition:border-color .15s, box-shadow .15s; }
+  .kflow .field-input:focus { outline:none; border-color:var(--red); box-shadow:0 0 0 3px rgba(224,18,31,.12); }
+  .kflow .btn-primary { background:var(--red); color:#fff; border:none; border-radius:12px; padding:15px; font-size:16px; font-weight:800; box-shadow:0 8px 20px rgba(224,18,31,.28); transition:background .15s, box-shadow .15s; }
+  .kflow .btn-primary:hover { background:var(--red-dk); }
+  .kflow .btn-primary:disabled { opacity:.5; box-shadow:none; }
+  .kflow .app-header-back { border-radius:999px; width:36px; height:36px; display:inline-flex; align-items:center; justify-content:center; }
+  .kflow .kmodelcard { box-shadow:0 4px 14px rgba(17,24,39,.06); transition:transform .15s, box-shadow .15s; }
+  .kflow .kmodelcard:hover { transform:translateY(-2px); box-shadow:0 12px 26px rgba(224,18,31,.12); }
+`
 
 // ───────────────────────── styles (landing) ─────────────────────────
 const styles = `@import url('https://fonts.googleapis.com/css2?family=Kanit:ital,wght@0,400;0,500;0,600;0,700;0,800;1,700;1,800&display=swap');
