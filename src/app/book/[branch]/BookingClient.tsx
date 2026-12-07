@@ -178,7 +178,6 @@ export default function BookingClient({
 
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
-  const [province, setProvince] = useState('')
   const [note, setNote] = useState('')
   const [agreeTerms, setAgreeTerms] = useState(false)
   const [termsOpen, setTermsOpen] = useState(false)
@@ -397,7 +396,7 @@ export default function BookingClient({
     setBusy(true)
     const res = await confirmAction({
       branchId, brand: selected.brand, model: selected.model, from: fromISO, to: toISO,
-      customer: { name, phone, province, note },
+      customer: { name, phone, note },
       acceptedTerms: agreeTerms,
       // เว็บเก็บแค่ส่งถึงที่ (dropoff); รับรถคืนแจ้งพนักงานหน้างาน
       delivery: deliveryMode === 'offsite' && pin
@@ -907,10 +906,6 @@ export default function BookingClient({
             <div className="field-row">
               <label className="field-label">เบอร์โทร *</label>
               <input className="field-input" type="tel" inputMode="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder="08x-xxx-xxxx" />
-            </div>
-            <div className="field-row">
-              <label className="field-label">จังหวัด</label>
-              <input className="field-input" value={province} onChange={e => setProvince(e.target.value)} placeholder="เช่น ชลบุรี" />
             </div>
             <div className="field-row">
               <label className="field-label">หมายเหตุ (ถ้ามี)</label>
