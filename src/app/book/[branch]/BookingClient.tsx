@@ -407,7 +407,6 @@ export default function BookingClient({
               <div key={`${m.brand}__${m.model}`} className="kfleet-card">
                 <div className="kfleet-emoji">🛵</div>
                 <div className="kfleet-name">{m.brand} {m.model}</div>
-                <div className="kfleet-sub">มีให้เลือก {m.count} คัน</div>
                 {m.daily_rate > 0
                   ? <div className="kfleet-price"><small>เริ่มต้น</small> ฿{m.daily_rate.toLocaleString()}<small>/วัน</small></div>
                   : <div className="kfleet-price" style={{ fontSize: 15 }}>สอบถามราคา</div>}
@@ -870,7 +869,6 @@ const styles = `
   .kfleet-card:hover { transform: translateY(-4px); box-shadow: 0 12px 30px rgba(0,0,0,.1); }
   .kfleet-emoji { font-size: 34px; }
   .kfleet-name { font-size: 15px; font-weight: 800; margin-top: 6px; }
-  .kfleet-sub { font-size: 12px; color: var(--green); font-weight: 600; margin-top: 2px; }
   .kfleet-price { font-size: 22px; font-weight: 900; color: var(--red); margin: 10px 0 14px; }
   .kfleet-price small { font-size: 11px; font-weight: 600; color: var(--gray); }
   .kfleet-btn { display: block; background: var(--red-lt); color: var(--red); text-decoration: none; font-weight: 700; font-size: 14px; padding: 10px; border-radius: 10px; }
