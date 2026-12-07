@@ -33,6 +33,7 @@ export async function confirmAction(input: {
   customer: HoldCustomer
   delivery?: WebDeliveryInput | null
   lineUserId?: string | null
+  acceptedTerms?: boolean
 }) {
   const admin = createAdminClient()
   const h = headers()

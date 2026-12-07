@@ -198,10 +198,12 @@ export async function createWebHold(admin: Admin, p: {
   lineUserId?: string | null
   lang?: string
   origin: string
+  acceptedTerms?: boolean
 }): Promise<CreateHoldResult> {
   if (isNaN(Date.parse(p.from)) || isNaN(Date.parse(p.to)) || Date.parse(p.from) >= Date.parse(p.to)) {
     return { ok: false, status: 400, error: 'invalid_dates' }
   }
+  if (p.acceptedTerms !== true) return { ok: false, status: 400, error: 'terms_not_accepted' }
   if (!p.brand || !p.model) return { ok: false, status: 400, error: 'invalid_request' }
   if (!p.customer?.name || p.customer.name.trim().length < 2 ||
       !p.customer?.phone || p.customer.phone.replace(/\D/g, '').length < 9) {
@@ -277,6 +279,7 @@ export async function createWebHold(admin: Admin, p: {
       total_amount: group.total,
     },
     delivery: deliveryPayload,
+    terms: { accepted: true, accepted_at: new Date().toISOString(), version: 'bangsaen-1' },
     lang: p.lang || 'th',
     booking_fee: fee,
   }

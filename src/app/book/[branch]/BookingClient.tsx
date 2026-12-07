@@ -32,6 +32,24 @@ const REVIEWS = [
 // รูปรีวิวจริงจากลูกค้า (กรอบแบรนด์ หน้าลูกค้าปิดไว้) — ใช้ในแถบเลื่อนอัตโนมัติ
 const REVIEW_PHOTOS = Array.from({ length: 8 }, (_, i) => `/images/reviews/review-${i + 1}.jpg`)
 
+// ── เอกสาร & เงื่อนไขการเช่า (ฮาร์ดโค้ดสำหรับสาขาบางแสน) ──
+const RENTAL_DOCS: { who: string; items: string[] }[] = [
+  { who: 'นักท่องเที่ยว', items: ['บัตรประชาชนตัวจริง หรือ พาสปอร์ตตัวจริง', 'หลักฐานจองโรงแรม'] },
+  { who: 'นักศึกษา', items: ['บัตรประชาชนตัวจริง', 'บัตรนักศึกษา (ปีที่ยังศึกษาอยู่)', 'หลักฐานที่อยู่ (ทะเบียนบ้าน/สัญญาเช่าในชลบุรี)'] },
+  { who: 'คนในพื้นที่ชลบุรี', items: ['บัตรประชาชนตัวจริง หรือ พาสปอร์ตตัวจริง', 'หลักฐานที่อยู่ (ทะเบียนบ้าน/สัญญาเช่าในชลบุรี)', 'หลักฐานที่ทำงาน (เช่น บัตรพนักงาน)'] },
+]
+const RENTAL_RULES: { ic: string; t: string; d: string }[] = [
+  { ic: 'price', t: 'เงินมัดจำ (คืนเมื่อคืนรถ)', d: 'รายวัน 500 บาท · รายสัปดาห์/รายเดือน 1,000 บาท' },
+  { ic: 'fuel', t: 'น้ำมัน', d: 'เติมแก๊สโซฮอล์ 95 — รับรถเต็มถัง คืนรถเต็มถัง' },
+  { ic: 'pin', t: 'ระยะทางจำกัด', d: 'ใช้รถได้ในระยะ 15 กม.จากร้านเท่านั้น · ฝ่าฝืนมีค่าปรับ และหากรถเสียนอกพื้นที่ ลูกค้ารับผิดชอบทั้งหมด' },
+  { ic: 'clock', t: 'เวลาเช่า', d: 'เช่า 1 วัน = 24 ชม. · เกินเวลา คิดเพิ่มชั่วโมงละ 50 บาท' },
+  { ic: 'price', t: 'การชำระเงิน', d: 'คนไทย: โอนผ่านธนาคารเท่านั้น (ชื่อผู้โอนต้องตรงกับบัตรประชาชน) · ชาวต่างชาติ: เงินสด / QR' },
+]
+const RESERVE_NOTES: string[] = [
+  'เอกสารไม่ครบ ขอสงวนสิทธิ์ปฏิเสธให้บริการ — หากมีเอกสารทดแทน ติดต่อแอดมินก่อนได้ค่ะ',
+  'ขอสงวนสิทธิ์ปฏิเสธผู้เช่าที่มีรายชื่อใน Blacklist ของร้าน โดยไม่เปิดเผยเหตุผลหรือรายละเอียดภายใน',
+]
+
 
 function calcDays(fromLocal: string, toLocal: string): number {
   const s = new Date(fromLocal), e = new Date(toLocal)
@@ -159,6 +177,8 @@ export default function BookingClient({
   const [phone, setPhone] = useState('')
   const [province, setProvince] = useState('')
   const [note, setNote] = useState('')
+  const [agreeTerms, setAgreeTerms] = useState(false)
+  const [termsOpen, setTermsOpen] = useState(false)
 
   const [hold, setHold] = useState<Hold | null>(null)
   const [secsLeft, setSecsLeft] = useState(0)
@@ -308,10 +328,12 @@ export default function BookingClient({
       if (!pin) { setErr('กรุณาปักหมุดจุดรับรถบนแผนที่ค่ะ'); return }
       if (outOfRange) { setErr(`จุดที่เลือกอยู่นอกเขตบริการ (เกิน ${delivery.radiusKm} กม.) กรุณาเลือกจุดใกล้ร้านค่ะ`); return }
     }
+    if (!agreeTerms) { setErr('กรุณาอ่านและติ๊กยอมรับเงื่อนไขการเช่าก่อนยืนยันค่ะ'); return }
     setBusy(true)
     const res = await confirmAction({
       branchId, brand: selected.brand, model: selected.model, from: fromISO, to: toISO,
       customer: { name, phone, province, note },
+      acceptedTerms: agreeTerms,
       // เว็บเก็บแค่ส่งถึงที่ (dropoff); รับรถคืนแจ้งพนักงานหน้างาน
       delivery: deliveryMode === 'offsite' && pin
         ? { dropoff: true, pickup: false, lat: pin.lat, lng: pin.lng, placeName }
@@ -325,6 +347,7 @@ export default function BookingClient({
       if (res.error === 'delivery_out_of_range') { setErr(`จุดที่เลือกอยู่นอกเขตบริการ (เกิน ${delivery.radiusKm} กม.) ค่ะ`); return }
       if (res.error === 'delivery_no_pin') { setErr('กรุณาปักหมุดจุดรับรถบนแผนที่ค่ะ'); return }
       if (res.error === 'delivery_disabled') { setErr('ขณะนี้ยังไม่เปิดบริการส่งถึงที่ค่ะ'); return }
+      if (res.error === 'terms_not_accepted') { setErr('กรุณาติ๊กยอมรับเงื่อนไขการเช่าก่อนยืนยันค่ะ'); return }
       setErr('ยืนยันจองไม่สำเร็จ กรุณาลองใหม่อีกครั้งค่ะ'); return
     }
     setHold({ ref: res.ref, expires_at: res.expires_at, fee: res.fee }); setStep('pay')
@@ -366,6 +389,7 @@ export default function BookingClient({
             <a href="#fleet">รถของเรา</a>
             <a href="#why">ทำไมเลือกเรา</a>
             <a href="#how">วิธีจอง</a>
+            <a href="#terms">เอกสาร/เงื่อนไข</a>
             <a href="#contact">ติดต่อ</a>
             <a href={`/book/${slug}/status`}>ตรวจสอบการจอง</a>
           </div>
@@ -493,6 +517,35 @@ export default function BookingClient({
           <div style={{ textAlign: 'center', marginTop: 28 }}>
             <a href="#book" className="knav-cta" style={{ display: 'inline-block', padding: '14px 32px', fontSize: 16 }}>เริ่มจองเลย</a>
           </div>
+        </section>
+
+        {/* DOCS & TERMS */}
+        <section id="terms" className="ksec kreveal">
+          <div className="ksec-head"><h2>เอกสาร & เงื่อนไขการเช่า</h2><p>เตรียมให้พร้อมก่อนรับรถ จะได้ไม่เสียเที่ยว</p></div>
+          <div className="kterms-grid">
+            {RENTAL_DOCS.map(g => (
+              <div key={g.who} className="kterms-card">
+                <div className="kterms-h"><Icon name="user" size={18} /> {g.who}</div>
+                <ul>{g.items.map((it, i) => <li key={i}>{it}</li>)}</ul>
+              </div>
+            ))}
+          </div>
+          <div className="krules">
+            {RENTAL_RULES.map((r, i) => (
+              <div key={i} className="krule">
+                <Icon name={r.ic} size={20} />
+                <div><div className="krule-t">{r.t}</div><div className="krule-d">{r.d}</div></div>
+              </div>
+            ))}
+          </div>
+          <button type="button" className="kterms-toggle" onClick={() => setTermsOpen(o => !o)} aria-expanded={termsOpen}>
+            <Icon name="info" size={16} /> ข้อกำหนด & การสงวนสิทธิ์ {termsOpen ? '▲' : '▼'}
+          </button>
+          {termsOpen && (
+            <ul className="kterms-reserve">
+              {RESERVE_NOTES.map((n, i) => <li key={i}><Icon name="alert" size={15} style={INLINE_IC} />{n}</li>)}
+            </ul>
+          )}
         </section>
 
         {/* REVIEWS */}
@@ -637,6 +690,14 @@ export default function BookingClient({
             .kfee-row { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:12px; padding:10px 12px; background:#fff5f7; border:1px solid #fecdd3; border-radius:10px; font-size:14px; font-weight:700; color:var(--text); }
             .knote-pickup { margin-top:10px; padding:10px 12px; background:#fffbeb; border:1px solid #fde68a; border-radius:10px; font-size:13px; color:#92400e; line-height:1.6; }
             .btn-light { background:var(--border); color:var(--text); }
+            .kterms-sum { margin:4px 0 10px; background:#f8fafc; border:1px solid var(--border); border-radius:10px; padding:12px 14px; }
+            .kterms-sum-h { font-weight:800; font-size:13.5px; display:flex; align-items:center; margin-bottom:6px; color:var(--text); }
+            .kterms-sum ul { margin:0; padding-left:18px; }
+            .kterms-sum li { font-size:12.5px; color:var(--text2); line-height:1.7; }
+            .kterms-sum-link { display:inline-block; margin-top:8px; font-size:12.5px; color:var(--red); font-weight:700; text-decoration:none; }
+            .kagree { display:flex; gap:9px; align-items:flex-start; margin:4px 0 12px; cursor:pointer; font-size:13px; line-height:1.55; color:var(--text); }
+            .kagree input { width:18px; height:18px; margin-top:1px; flex-shrink:0; accent-color:var(--red); cursor:pointer; }
+            .btn-primary:disabled { opacity:.5; cursor:not-allowed; }
           ` }} />
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '12px 12px 0' }}>
             <button className="app-header-back" style={{ background: 'var(--border)', color: 'var(--text)' }} onClick={() => { setStep('select'); setErr('') }}>←</button>
@@ -722,12 +783,23 @@ export default function BookingClient({
               <label className="field-label">หมายเหตุ (ถ้ามี)</label>
               <input className="field-input" value={note} onChange={e => setNote(e.target.value)} placeholder="เช่น ขอรถสีเข้ม" />
             </div>
-            <div style={{ fontSize: 12, color: 'var(--gray)', margin: '4px 0 12px', lineHeight: 1.5 }}>
-              <Icon name="id" size={15} className="kicx" />เตรียม <b>บัตรประชาชน</b> และ <b>ใบขับขี่</b> ตัวจริงมาแสดงวันรับรถค่ะ
+            <div className="kterms-sum">
+              <div className="kterms-sum-h"><Icon name="info" size={16} className="kicx" />ก่อนยืนยัน — เงื่อนไขสำคัญ</div>
+              <ul>
+                <li>เตรียม <b>เอกสารตัวจริง</b> ตามประเภทผู้เช่า (นักท่องเที่ยว / นักศึกษา / คนในพื้นที่)</li>
+                <li><b>มัดจำ</b> รายวัน 500 · สัปดาห์/เดือน 1,000 บาท (คืนเมื่อคืนรถ)</li>
+                <li>น้ำมัน <b>95</b> รับเต็มถัง–คืนเต็มถัง · ใช้รถในระยะ <b>15 กม.</b> จากร้าน</li>
+                <li>เช่า 1 วัน = 24 ชม. · เกินเวลา <b>50 บาท/ชม.</b></li>
+              </ul>
+              <a href={`/book/${slug}#terms`} target="_blank" rel="noopener noreferrer" className="kterms-sum-link">ดูเอกสาร &amp; เงื่อนไขทั้งหมด →</a>
             </div>
+            <label className="kagree">
+              <input type="checkbox" checked={agreeTerms} onChange={e => setAgreeTerms(e.target.checked)} />
+              <span>ฉันอ่านและยอมรับ <b>เงื่อนไขการเช่า</b> และจะเตรียมเอกสารให้ครบตามประเภทผู้เช่า</span>
+            </label>
             <button
               className="btn btn-primary"
-              disabled={busy || (deliveryMode === 'offsite' && (!pin || outOfRange))}
+              disabled={busy || !agreeTerms || (deliveryMode === 'offsite' && (!pin || outOfRange))}
               onClick={doConfirm}
             >
               {busy ? 'กำลังยืนยัน…'
@@ -968,6 +1040,21 @@ const styles = `@import url('https://fonts.googleapis.com/css2?family=Kanit:ital
   .krev-name { font-size: 13px; font-weight: 700; color: var(--gray); }
   .krev-date { font-size: 12px; color: var(--gray); opacity: .7; flex-shrink: 0; }
   .krev-more { color: var(--red); font-weight: 700; text-decoration: none; font-size: 14px; }
+  /* เอกสาร & เงื่อนไข */
+  .kterms-grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+  .kterms-card { background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 18px; }
+  .kterms-h { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 15px; color: var(--red); margin-bottom: 10px; }
+  .kterms-card ul { margin: 0; padding-left: 18px; }
+  .kterms-card li { font-size: 13.5px; color: var(--text2); line-height: 1.7; }
+  .krules { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 16px; }
+  .krule { display: flex; gap: 12px; align-items: flex-start; background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+  .krule > svg { color: var(--red); margin-top: 2px; }
+  .krule-t { font-weight: 700; font-size: 14px; }
+  .krule-d { font-size: 13px; color: var(--text2); line-height: 1.6; margin-top: 2px; }
+  .kterms-toggle { display: inline-flex; align-items: center; gap: 6px; margin-top: 16px; background: none; border: none; color: var(--red); font-weight: 700; font-size: 14px; cursor: pointer; font-family: inherit; }
+  .kterms-reserve { margin: 12px 0 0; padding: 0; list-style: none; }
+  .kterms-reserve li { font-size: 12.5px; color: var(--gray); line-height: 1.7; margin-bottom: 8px; }
+  @media (min-width: 760px) { .kterms-grid { grid-template-columns: repeat(3, 1fr); } .krules { grid-template-columns: repeat(2, 1fr); } }
   @media (min-width: 820px) { .kreviews { grid-template-columns: repeat(3, 1fr); } }
   /* รูปรีวิว — แถบเลื่อนอัตโนมัติ */
   .krevphotos { margin-top: 22px; overflow: hidden; position: relative;
@@ -1005,6 +1092,7 @@ const styles = `@import url('https://fonts.googleapis.com/css2?family=Kanit:ital
   .kw .ksearch, .kw .kstats > div, .kw .kfleet-card, .kw .kwhy-card, .kw .kstep,
   .kw .krating, .kw .krev-card, .kw .kcontact-info { background: var(--kpanel); border-color: var(--kline); }
   .kw .kcontact-info a { color: #fff; }
+  .kw .kterms-card, .kw .krule { background: var(--kpanel); border-color: var(--kline); }
   .kw .kmap { border-color: var(--kline); }
   .kw .kmap-link { background: var(--kpanel); border-color: var(--kline); color: #fff; }
   .kw .kstats { background: var(--kline); }
