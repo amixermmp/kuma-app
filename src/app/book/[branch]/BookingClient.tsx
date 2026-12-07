@@ -435,7 +435,13 @@ export default function BookingClient({
           <div className="kfleet">
             {fleet.map(m => (
               <div key={`${m.brand}__${m.model}`} className="kfleet-card">
-                <div className="kfleet-emoji">🛵</div>
+                <div className="kfleet-emoji">
+                  <svg viewBox="0 0 24 24" width="40" height="40" fill="currentColor" aria-hidden="true">
+                    <path d="M19 7c0-1.1-.9-2-2-2h-3v2h3v2.65L13.52 14H10V9H6c-2.21 0-4 1.79-4 4v3h2c0 1.66 1.34 3 3 3s3-1.34 3-3h4.48L19 10.35V7zM7 17c-.55 0-1-.45-1-1h2c0 .55-.45 1-1 1z" />
+                    <path d="M5 6h5v2H5z" />
+                    <path d="M19 13c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3zm0 4c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1z" />
+                  </svg>
+                </div>
                 <div className="kfleet-name">{m.brand} {m.model}</div>
                 {m.daily_rate > 0
                   ? <div className="kfleet-price"><small>เริ่มต้น</small> ฿{m.daily_rate.toLocaleString()}<small>/วัน</small></div>
@@ -836,7 +842,8 @@ const styles = `@import url('https://fonts.googleapis.com/css2?family=Kanit:ital
   .kw { max-width: 100%; margin: 0 auto; background: #070708; color: #fff; scroll-behavior: smooth; overflow-x: hidden;
     --text: #ffffff; --text2: rgba(255,255,255,.72); --gray: rgba(255,255,255,.5);
     --gray-lt: rgba(255,255,255,.06); --border: rgba(255,255,255,.12);
-    --kred: #fb2f4f; --kline: rgba(255,255,255,.12); --kpanel: #101014; }
+    --red: #e0121f; --red-dk: #b30d18; --kred: #e0121f; --kacc: #ff4a3d;
+    --kline: rgba(255,255,255,.12); --kpanel: #101014; }
   .kw * { box-sizing: border-box; }
   .kw h1, .kw h2, .kw h3 { font-family: 'Kanit', sans-serif; }
 
@@ -907,7 +914,7 @@ const styles = `@import url('https://fonts.googleapis.com/css2?family=Kanit:ital
   .kfleet { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
   .kfleet-card { background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 18px; text-align: center; transition: transform .15s, box-shadow .15s; }
   .kfleet-card:hover { transform: translateY(-6px); box-shadow: 0 16px 36px rgba(159,18,57,.12); border-color: #fecdd3; }
-  .kfleet-emoji { font-size: 34px; }
+  .kfleet-emoji { color: var(--red); line-height: 0; }
   .kfleet-name { font-size: 15px; font-weight: 800; margin-top: 6px; }
   .kfleet-price { font-size: 22px; font-weight: 900; color: var(--red); margin: 10px 0 14px; }
   .kfleet-price small { font-size: 11px; font-weight: 600; color: var(--gray); }
@@ -977,7 +984,7 @@ const styles = `@import url('https://fonts.googleapis.com/css2?family=Kanit:ital
     background: linear-gradient(180deg, rgba(7,7,8,.45) 0%, rgba(7,7,8,.3) 35%, rgba(7,7,8,.95) 100%),
                 linear-gradient(90deg, rgba(7,7,8,.82) 0%, rgba(7,7,8,.15) 65%); }
   .kw .khero-inner { position: relative; z-index: 2; text-align: left; max-width: 1040px; padding: 80px 20px 44px; }
-  .kw .kbadge { background: rgba(251,47,79,.14); border: 1px solid rgba(251,47,79,.5); color: #ffd7de;
+  .kw .kbadge { background: rgba(224,18,31,.16); border: 1px solid rgba(224,18,31,.55); color: #fff;
     text-transform: uppercase; letter-spacing: .18em; font-size: 11px; }
   .kw .khero h1 { font-family: 'Kanit', sans-serif; font-style: italic; font-weight: 800; text-transform: uppercase;
     font-size: 44px; line-height: .98; letter-spacing: -.5px; margin: 16px 0 12px; }
@@ -989,7 +996,7 @@ const styles = `@import url('https://fonts.googleapis.com/css2?family=Kanit:ital
   .kw .ksearch { background: rgba(14,14,18,.82); backdrop-filter: blur(12px); color: #fff; max-width: 560px;
     box-shadow: 0 24px 60px rgba(0,0,0,.55); }
   .kw .ksearch-fields input { background: #08080b; border-color: var(--kline); color: #fff; color-scheme: dark; }
-  .kw .ksearch-chips button { background: rgba(251,47,79,.12); border: 1px solid rgba(251,47,79,.4); color: #ff9fb0; }
+  .kw .ksearch-chips button { background: rgba(224,18,31,.12); border: 1px solid rgba(224,18,31,.45); color: var(--kacc); }
   .kw .ksearch-chips button:hover { background: var(--kred); color: #fff; }
 
   /* STATS + section heads = Kanit เอียง */
@@ -1000,8 +1007,8 @@ const styles = `@import url('https://fonts.googleapis.com/css2?family=Kanit:ital
   .kw .krating-num { font-family: 'Kanit', sans-serif; font-style: italic; color: #fff; }
 
   /* FLEET cards */
-  .kw .kfleet-card:hover { border-color: rgba(251,47,79,.5); box-shadow: 0 16px 40px rgba(0,0,0,.55); transform: translateY(-6px); }
-  .kw .kfleet-btn { background: rgba(251,47,79,.12); color: #ff9fb0; }
+  .kw .kfleet-card:hover { border-color: rgba(224,18,31,.55); box-shadow: 0 16px 40px rgba(0,0,0,.55); transform: translateY(-6px); }
+  .kw .kfleet-btn { background: rgba(224,18,31,.12); color: var(--kacc); }
   .kw .kfleet-btn:hover { background: var(--kred); color: #fff; }
 
   /* FEATURE BAND (รูปเด่น + หัวข้อทับ) */
