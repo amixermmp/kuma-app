@@ -140,7 +140,7 @@ export default function AddBikeForm({ ownerId, branches, brands, models, lessors
         {/* รูปรถ */}
         <div className="card-title" style={{ padding: '12px 0 8px' }}>รูปรถ</div>
         <div className="card">
-          <PhotoUpload icon="🛵" hint="ถ่ายหรือเลือกรูปรถ" folder="bikes"
+          <PhotoUpload icon="🛵" hint="ถ่ายหรือเลือกรูปรถ" folder="bikes" uploadEndpoint="/api/owner/upload"
             onUpload={url => setPhotoUrl(url)} onRemove={() => setPhotoUrl('')} />
         </div>
 
@@ -217,7 +217,7 @@ export default function AddBikeForm({ ownerId, branches, brands, models, lessors
         <div className="card" style={{ marginBottom: '8px' }}>
           <div style={{ padding: '10px 14px 4px', fontSize: '13px', fontWeight: 600, color: '#374151' }}>📗 หน้าเล่มรถ</div>
           <div style={{ padding: '0 14px 12px' }}>
-            <PhotoUpload icon="📗" hint="ถ่ายหรืออัพโหลดหน้าเล่มรถ" folder="docs/registration"
+            <PhotoUpload icon="📗" hint="ถ่ายหรืออัพโหลดหน้าเล่มรถ" folder="docs/registration" uploadEndpoint="/api/owner/upload"
               onUpload={url => setRegPhotoUrl(url)} onRemove={() => setRegPhotoUrl('')} />
           </div>
         </div>
@@ -232,7 +232,7 @@ export default function AddBikeForm({ ownerId, branches, brands, models, lessors
             <div className="field-row" style={{ marginBottom: '12px' }}>
               <label className="field-label">อัพโหลดรูป</label>
               <div style={{ flex: 1 }}>
-                <PhotoUpload icon="💰" hint="ถ่ายป้ายภาษีประจำปี" folder="docs/tax"
+                <PhotoUpload icon="💰" hint="ถ่ายป้ายภาษีประจำปี" folder="docs/tax" uploadEndpoint="/api/owner/upload"
                   onUpload={url => setTaxPhotoUrl(url)} onRemove={() => setTaxPhotoUrl('')} />
               </div>
             </div>
@@ -249,7 +249,7 @@ export default function AddBikeForm({ ownerId, branches, brands, models, lessors
             <div className="field-row" style={{ marginBottom: '12px' }}>
               <label className="field-label">อัพโหลดรูป</label>
               <div style={{ flex: 1 }}>
-                <PhotoUpload icon="🛡️" hint="ถ่ายใบ พ.ร.บ." folder="docs/pob"
+                <PhotoUpload icon="🛡️" hint="ถ่ายใบ พ.ร.บ." folder="docs/pob" uploadEndpoint="/api/owner/upload"
                   onUpload={url => setPobPhotoUrl(url)} onRemove={() => setPobPhotoUrl('')} />
               </div>
             </div>

@@ -260,7 +260,7 @@ export default function BikeDetailClient({ bike, docMap, branches, stats, routin
       const fd = new FormData()
       fd.append('file', new File([compressed], 'photo.jpg', { type: 'image/jpeg' }))
       fd.append('folder', 'bikes')
-      const uploadRes = await fetch('/api/staff/upload', { method: 'POST', body: fd })
+      const uploadRes = await fetch('/api/owner/upload', { method: 'POST', body: fd })
       const uploadData = await uploadRes.json()
       if (!uploadRes.ok) throw new Error(uploadData.error)
 
@@ -591,6 +591,7 @@ export default function BikeDetailClient({ bike, docMap, branches, stats, routin
                 icon="📘"
                 hint="อัพโหลดสำเนาหน้าเล่มทะเบียน"
                 folder={`docs/${bike.id}`}
+                uploadEndpoint="/api/owner/upload"
                 onUpload={url => setRegPhoto(url)}
                 onRemove={() => setRegPhoto('')}
               />
