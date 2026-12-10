@@ -16,7 +16,7 @@ export default function DocsClient({ branchId, branchDocs }: { branchId: string;
       const fd = new FormData()
       fd.append('file', file)
       fd.append('folder', 'shop-docs')
-      const upRes = await fetch('/api/staff/upload', { method: 'POST', body: fd })
+      const upRes = await fetch('/api/owner/upload', { method: 'POST', body: fd })
       const upData = await upRes.json()
       if (!upRes.ok) throw new Error(upData.error)
 
