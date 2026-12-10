@@ -10,6 +10,7 @@ export type DraftItem = {
   startedByName: string | null
   kind: string
   lastActiveAt: string   // ISO
+  holdEnabled: boolean   // true = สาขาจองออนไลน์ (กักรถ+ถอยหลัง 10 นาที) · false = โชว์ค้างไว้เฉยๆ
 }
 
 const TTL_SEC = 10 * 60  // งานค้างนิ่งเกิน 10 นาที = ปล่อยรถคืน
@@ -37,7 +38,9 @@ export default function InProgressDrafts({ drafts }: { drafts: DraftItem[] }) {
   }, [])
 
   const handleCancel = async (bikeId: string) => {
-    if (!window.confirm('ยกเลิกงานค้างคันนี้?\nรถจะกลับมาว่างทันที')) return
+    const d = drafts.find(x => x.bikeId === bikeId)
+    const msg = d?.holdEnabled ? 'ยกเลิกงานค้างคันนี้?\nรถจะกลับมาว่างทันที' : 'ยกเลิกงานค้างคันนี้?'
+    if (!window.confirm(msg)) return
     setCancelling(bikeId)
     try {
       await fetch('/api/staff/contract-draft/clear', {
@@ -51,11 +54,11 @@ export default function InProgressDrafts({ drafts }: { drafts: DraftItem[] }) {
     }
   }
 
-  // กรองอันที่ยกเลิก/หมดเวลาออก
+  // กรองอันที่ยกเลิกออก · สาขา booking: ตัดอันหมดเวลาออก (rem หมด) · สาขาอื่น: ไม่มีถอยหลัง โชว์ค้างไว้เสมอ
   const visible = drafts
     .filter(d => !cancelled.has(d.bikeId))
-    .map(d => ({ ...d, rem: remainingSec(d.lastActiveAt, nowMs) }))
-    .filter(d => d.rem > 0)
+    .map(d => ({ ...d, rem: d.holdEnabled ? remainingSec(d.lastActiveAt, nowMs) : null }))
+    .filter(d => d.rem === null || d.rem > 0)
 
   if (visible.length === 0) return null
 
@@ -66,8 +69,8 @@ export default function InProgressDrafts({ drafts }: { drafts: DraftItem[] }) {
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
         {visible.map(d => {
-          // สี: เขียว > 5 นาที, เหลือง 2–5 นาที, แดง < 2 นาที
-          const color = d.rem > 300 ? '#4ade80' : d.rem > 120 ? '#fbbf24' : '#f87171'
+          // สี: ไม่มีถอยหลัง = เขียว · มีถอยหลัง เขียว > 5 นาที, เหลือง 2–5 นาที, แดง < 2 นาที
+          const color = d.rem === null ? '#4ade80' : d.rem > 300 ? '#4ade80' : d.rem > 120 ? '#fbbf24' : '#f87171'
           return (
             <div key={d.bikeId} style={{
               background: '#2a2412', border: `1px solid ${color}44`, borderRadius: '14px',
@@ -82,7 +85,9 @@ export default function InProgressDrafts({ drafts }: { drafts: DraftItem[] }) {
                   <span style={{ color: 'rgba(255,255,255,.55)' }}>
                     {d.startedByName ? `${d.startedByName} ทำค้าง · ` : ''}
                   </span>
-                  <span style={{ color, fontWeight: 700 }}>⏳ เหลือ {mmss(d.rem)}</span>
+                  {d.rem === null
+                    ? <span style={{ color, fontWeight: 700 }}>📝 ทำค้างไว้</span>
+                    : <span style={{ color, fontWeight: 700 }}>⏳ เหลือ {mmss(d.rem)}</span>}
                 </div>
               </Link>
               <Link href={`/staff/send/${d.bikeId}`} style={{

@@ -113,30 +113,43 @@ export default async function StaffHomePage() {
   // สัญญาที่ทำค้างไว้ (เซฟฝั่ง server, นิ่ง < 10 นาที) — พนักงานในสาขากดทำต่อได้ (กู้ข้ามเครื่อง/รับช่วงต่อจากเพื่อน)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let inProgressDrafts: any[] = []
+  // สาขาที่เปิดจองออนไลน์ = กักรถ + นับถอยหลัง 10 นาที; สาขาอื่น = โชว์งานค้างไว้เฉยๆ ไม่หมดอายุ
+  // (ต่างชาติรอเอกสาร/ลูกค้าลองรถ ทำสัญญาไม่ทัน 10 นาที ไม่ควรโดนเด้งออก)
+  let holdBranchIdSet = new Set<string>()
+  const draftCutoffMs = now.getTime() - 10 * 60 * 1000
   try {
-    let dq = supabase.from('contract_drafts')
-      .select('bike_id, started_by_name, kind, last_active_at, bikes(license_plate, brand, model)')
-      .gt('last_active_at', new Date(now.getTime() - 10 * 60 * 1000).toISOString())
-      .order('last_active_at', { ascending: false })
-    if (allowedBranchIds) dq = dq.in('branch_id', allowedBranchIds)
-    const { data } = await dq
+    const [{ data }, { data: holdBranches }] = await Promise.all([
+      (() => {
+        let dq = supabase.from('contract_drafts')
+          .select('bike_id, branch_id, started_by_name, kind, last_active_at, bikes(license_plate, brand, model)')
+          .order('last_active_at', { ascending: false })
+        if (allowedBranchIds) dq = dq.in('branch_id', allowedBranchIds)
+        return dq
+      })(),
+      supabase.from('branch_settings').select('branch_id').eq('web_booking_enabled', true),
+    ])
     inProgressDrafts = data ?? []
+    holdBranchIdSet = new Set((holdBranches ?? []).map((b: any) => b.branch_id))
   } catch {
     inProgressDrafts = []
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const inProgressDraftItems: DraftItem[] = inProgressDrafts.map((d: any) => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const bike = Array.isArray(d.bikes) ? d.bikes[0] : (d.bikes as any)
-    return {
-      bikeId: d.bike_id,
-      label: bike ? `${bike.license_plate} ${bike.brand} ${bike.model}` : 'รถ (ไม่พบข้อมูล)',
-      startedByName: d.started_by_name ?? null,
-      kind: d.kind ?? 'daily',
-      lastActiveAt: d.last_active_at,
-    }
-  })
+  const inProgressDraftItems: DraftItem[] = inProgressDrafts
+    .map((d: any) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const bike = Array.isArray(d.bikes) ? d.bikes[0] : (d.bikes as any)
+      return {
+        bikeId: d.bike_id,
+        label: bike ? `${bike.license_plate} ${bike.brand} ${bike.model}` : 'รถ (ไม่พบข้อมูล)',
+        startedByName: d.started_by_name ?? null,
+        kind: d.kind ?? 'daily',
+        lastActiveAt: d.last_active_at,
+        holdEnabled: holdBranchIdSet.has(d.branch_id),
+      }
+    })
+    // สาขา booking: ตัดอันที่หมดอายุ 10 นาทีแล้วออก (รถถูกปล่อยคืนแล้ว) · สาขาอื่น: โชว์ทั้งหมด
+    .filter(d => !d.holdEnabled || new Date(d.lastActiveAt).getTime() > draftCutoffMs)
 
   const QUICK_ACTIONS = [
     { Icon: Search, label: 'ค้นหารถ',    href: '/staff/search' },

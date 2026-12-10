@@ -22,7 +22,7 @@ export async function getBusyBikeIds(supabase: SupabaseClient<any, any, any>, wi
   const DRAFT_TTL_MS = 10 * 60 * 1000
   const draftCutoff = new Date(Date.now() - DRAFT_TTL_MS).toISOString()
 
-  const [{ data: rentals }, { data: monthlies }, { data: drafts }, { data: holds }] = await Promise.all([
+  const [{ data: rentals }, { data: monthlies }, { data: drafts }, { data: holds }, { data: holdBranches }] = await Promise.all([
     supabase.from('rentals')
       .select('bike_id, start_datetime, expected_end_datetime')
       .in('status', ['active', 'extended']),
@@ -30,13 +30,20 @@ export async function getBusyBikeIds(supabase: SupabaseClient<any, any, any>, wi
       .select('bike_id')
       .eq('status', 'active'),
     supabase.from('contract_drafts')
-      .select('bike_id')
+      .select('bike_id, branch_id')
       .gt('last_active_at', draftCutoff),
     // ล็อกรถจองออนไลน์ (ลูกค้ากดยืนยันจอง รอจ่ายค่าจอง) — กักคิวเหมือนงานค้าง แต่ผูกช่วงเวลา
     supabase.from('booking_holds')
       .select('bike_id, start_datetime, end_datetime')
       .gt('expires_at', nowIso),
+    // สาขาที่เปิดจองออนไลน์เท่านั้นที่ต้องกักรถระหว่างทำสัญญา (กันเว็บจองแทรก)
+    // สาขาที่ไม่เปิดจองออนไลน์ไม่ต้องกัก — กันเคสพนักงานทำสัญญาไม่ทัน 10 นาทีแล้วรถหลุด
+    supabase.from('branch_settings')
+      .select('branch_id')
+      .eq('web_booking_enabled', true),
   ])
+
+  const holdBranchIds = new Set((holdBranches ?? []).map(b => b.branch_id))
 
   const busy = new Set<string>()
   for (const r of rentals ?? []) {
@@ -45,7 +52,7 @@ export async function getBusyBikeIds(supabase: SupabaseClient<any, any, any>, wi
     if (overdue || overlaps) busy.add(r.bike_id)
   }
   for (const m of monthlies ?? []) busy.add(m.bike_id)
-  for (const d of drafts ?? []) busy.add(d.bike_id)
+  for (const d of drafts ?? []) { if (holdBranchIds.has(d.branch_id)) busy.add(d.bike_id) }
   for (const h of holds ?? []) {
     if (h.start_datetime < bufferEnd && h.end_datetime > bufferStart) busy.add(h.bike_id)
   }
@@ -56,8 +63,13 @@ export async function getBusyBikeIds(supabase: SupabaseClient<any, any, any>, wi
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function getInProgressDraftBikeIds(supabase: SupabaseClient<any, any, any>): Promise<Set<string>> {
   const draftCutoff = new Date(Date.now() - 10 * 60 * 1000).toISOString()
-  const { data } = await supabase.from('contract_drafts').select('bike_id').gt('last_active_at', draftCutoff)
-  return new Set((data ?? []).map(d => d.bike_id))
+  const [{ data }, { data: holdBranches }] = await Promise.all([
+    supabase.from('contract_drafts').select('bike_id, branch_id').gt('last_active_at', draftCutoff),
+    // เฉพาะสาขาที่เปิดจองออนไลน์เท่านั้นที่ถือว่า "กำลังทำสัญญา = กักรถ" (ให้ตรงกับ getBusyBikeIds)
+    supabase.from('branch_settings').select('branch_id').eq('web_booking_enabled', true),
+  ])
+  const holdBranchIds = new Set((holdBranches ?? []).map(b => b.branch_id))
+  return new Set((data ?? []).filter(d => holdBranchIds.has(d.branch_id)).map(d => d.bike_id))
 }
 
 // รถที่ถูกล็อกจากการจองออนไลน์ (hold ยังไม่หมดอายุ) ที่ช่วงเวลาทับ [from, to] — โชว์เหตุผล "กำลังจองออนไลน์"
