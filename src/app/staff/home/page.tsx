@@ -6,6 +6,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { getStaffBranchIds, getAllowedBikeIds, getStaffOwnBranchId } from '@/lib/staffBranch'
 import { loadScheduleConfig } from '@/lib/schedule'
 import InProgressDrafts, { DraftItem } from '@/components/staff/InProgressDrafts'
+import { DRAFT_HOLD_ENABLED } from '@/lib/availability'
 
 export const dynamic = 'force-dynamic'
 
@@ -126,7 +127,10 @@ export default async function StaffHomePage() {
         if (allowedBranchIds) dq = dq.in('branch_id', allowedBranchIds)
         return dq
       })(),
-      supabase.from('branch_settings').select('branch_id').eq('web_booking_enabled', true),
+      // สวิตช์รวมปิดอยู่ → ไม่ดึง (ทุกสาขาโชว์ "ทำค้างไว้" ไม่มีถอยหลัง/ไม่หมดอายุ)
+      DRAFT_HOLD_ENABLED
+        ? supabase.from('branch_settings').select('branch_id').eq('web_booking_enabled', true)
+        : Promise.resolve({ data: [] as { branch_id: string }[] }),
     ])
     inProgressDrafts = data ?? []
     holdBranchIdSet = new Set((holdBranches ?? []).map((b: any) => b.branch_id))

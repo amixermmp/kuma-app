@@ -2,6 +2,12 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 
 export const BUFFER_MS = 3 * 3_600_000 // เว้น 3 ชม. ทั้งก่อนรับและหลังคืน
 
+// สวิตช์รวม: กักรถ + หมดอายุ 10 นาที + นับถอยหลัง ระหว่างพนักงานทำสัญญา
+// ปิดอยู่ (false): จองออนไลน์ยังไม่เปิดรับจองจริง การกักรถจึงไม่ได้กันอะไร มีแต่ทำให้พนักงานทำสัญญา
+//   ไม่ทัน 10 นาทีแล้วงานค้างเด้งออก/รถหลุด → ปิดทุกสาขา (เซฟ/กู้งานค้างยังทำงานปกติทุกสาขา)
+// เปิดคืนตอนออนไลน์เปิดรับจอง: ตั้งเป็น true → กลับมากักเฉพาะสาขาที่ web_booking_enabled=true
+export const DRAFT_HOLD_ENABLED = false
+
 /**
  * รถที่ "ไม่ว่าง" จากสัญญาเช่า (ตัวกลาง — ทุกจุดที่เช็ครถว่างต้องใช้ตัวนี้)
  *
@@ -37,10 +43,10 @@ export async function getBusyBikeIds(supabase: SupabaseClient<any, any, any>, wi
       .select('bike_id, start_datetime, end_datetime')
       .gt('expires_at', nowIso),
     // สาขาที่เปิดจองออนไลน์เท่านั้นที่ต้องกักรถระหว่างทำสัญญา (กันเว็บจองแทรก)
-    // สาขาที่ไม่เปิดจองออนไลน์ไม่ต้องกัก — กันเคสพนักงานทำสัญญาไม่ทัน 10 นาทีแล้วรถหลุด
-    supabase.from('branch_settings')
-      .select('branch_id')
-      .eq('web_booking_enabled', true),
+    // ปิดด้วยสวิตช์รวม DRAFT_HOLD_ENABLED ตอนนี้ → ไม่ดึง (holdBranchIds ว่าง = ไม่กักทุกสาขา)
+    DRAFT_HOLD_ENABLED
+      ? supabase.from('branch_settings').select('branch_id').eq('web_booking_enabled', true)
+      : Promise.resolve({ data: [] as { branch_id: string }[] }),
   ])
 
   const holdBranchIds = new Set((holdBranches ?? []).map(b => b.branch_id))
@@ -62,6 +68,7 @@ export async function getBusyBikeIds(supabase: SupabaseClient<any, any, any>, wi
 // รถที่มีงานค้างทำสัญญาอยู่ตอนนี้ (นิ่ง < 10 นาที) — ใช้โชว์เหตุผล "กำลังทำสัญญาอยู่" แยกจากเช่า/จอง
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function getInProgressDraftBikeIds(supabase: SupabaseClient<any, any, any>): Promise<Set<string>> {
+  if (!DRAFT_HOLD_ENABLED) return new Set<string>()  // ปิดกักรถทุกสาขา (ออนไลน์ยังไม่เปิดรับจอง)
   const draftCutoff = new Date(Date.now() - 10 * 60 * 1000).toISOString()
   const [{ data }, { data: holdBranches }] = await Promise.all([
     supabase.from('contract_drafts').select('bike_id, branch_id').gt('last_active_at', draftCutoff),
