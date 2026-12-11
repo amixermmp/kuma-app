@@ -111,49 +111,44 @@ export default async function StaffHomePage() {
     webInquiriesOn = false
   }
 
-  // สัญญาที่ทำค้างไว้ (เซฟฝั่ง server, นิ่ง < 10 นาที) — พนักงานในสาขากดทำต่อได้ (กู้ข้ามเครื่อง/รับช่วงต่อจากเพื่อน)
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let inProgressDrafts: any[] = []
-  // สาขาที่เปิดจองออนไลน์ = กักรถ + นับถอยหลัง 10 นาที; สาขาอื่น = โชว์งานค้างไว้เฉยๆ ไม่หมดอายุ
-  // (ต่างชาติรอเอกสาร/ลูกค้าลองรถ ทำสัญญาไม่ทัน 10 นาที ไม่ควรโดนเด้งออก)
-  let holdBranchIdSet = new Set<string>()
-  const draftCutoffMs = now.getTime() - 10 * 60 * 1000
-  try {
-    const [{ data }, { data: holdBranches }] = await Promise.all([
-      (() => {
-        let dq = supabase.from('contract_drafts')
-          .select('bike_id, branch_id, started_by_name, kind, last_active_at, bikes(license_plate, brand, model)')
-          .order('last_active_at', { ascending: false })
-        if (allowedBranchIds) dq = dq.in('branch_id', allowedBranchIds)
-        return dq
-      })(),
-      // สวิตช์รวมปิดอยู่ → ไม่ดึง (ทุกสาขาโชว์ "ทำค้างไว้" ไม่มีถอยหลัง/ไม่หมดอายุ)
-      DRAFT_HOLD_ENABLED
-        ? supabase.from('branch_settings').select('branch_id').eq('web_booking_enabled', true)
-        : Promise.resolve({ data: [] as { branch_id: string }[] }),
-    ])
-    inProgressDrafts = data ?? []
-    holdBranchIdSet = new Set((holdBranches ?? []).map((b: any) => b.branch_id))
-  } catch {
-    inProgressDrafts = []
-  }
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const inProgressDraftItems: DraftItem[] = inProgressDrafts
-    .map((d: any) => {
+  // การ์ด "สัญญาที่ทำค้างไว้" บนหน้า home — โชว์เฉพาะเมื่อเปิดระบบกักรถ (DRAFT_HOLD_ENABLED) เท่านั้น
+  // ตอนนี้ปิดอยู่ (ออนไลน์ยังไม่เปิดรับจอง) → ไม่โชว์การ์ดนี้เลย กันงงว่า "ทำเสร็จแล้วหรือแค่เผลอเปิดฟอร์ม"
+  // (แค่เปิดฟอร์มส่งรถก็สร้าง draft) · งานค้างยังเซฟในเครื่องเดิมเงียบๆ (รีโหลดไม่หาย)
+  // เปิดคืนพร้อมระบบกักรถตอนตั้ง DRAFT_HOLD_ENABLED=true → booking มีถอยหลัง / สาขาอื่นโชว์ "ทำค้างไว้"
+  let inProgressDraftItems: DraftItem[] = []
+  if (DRAFT_HOLD_ENABLED) {
+    const draftCutoffMs = now.getTime() - 10 * 60 * 1000
+    try {
+      let dq = supabase.from('contract_drafts')
+        .select('bike_id, branch_id, started_by_name, kind, last_active_at, bikes(license_plate, brand, model)')
+        .order('last_active_at', { ascending: false })
+      if (allowedBranchIds) dq = dq.in('branch_id', allowedBranchIds)
+      const [{ data }, { data: holdBranches }] = await Promise.all([
+        dq,
+        supabase.from('branch_settings').select('branch_id').eq('web_booking_enabled', true),
+      ])
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const bike = Array.isArray(d.bikes) ? d.bikes[0] : (d.bikes as any)
-      return {
-        bikeId: d.bike_id,
-        label: bike ? `${bike.license_plate} ${bike.brand} ${bike.model}` : 'รถ (ไม่พบข้อมูล)',
-        startedByName: d.started_by_name ?? null,
-        kind: d.kind ?? 'daily',
-        lastActiveAt: d.last_active_at,
-        holdEnabled: holdBranchIdSet.has(d.branch_id),
-      }
-    })
-    // สาขา booking: ตัดอันที่หมดอายุ 10 นาทีแล้วออก (รถถูกปล่อยคืนแล้ว) · สาขาอื่น: โชว์ทั้งหมด
-    .filter(d => !d.holdEnabled || new Date(d.lastActiveAt).getTime() > draftCutoffMs)
+      const holdBranchIdSet = new Set((holdBranches ?? []).map((b: any) => b.branch_id))
+      inProgressDraftItems = (data ?? [])
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        .map((d: any) => {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const bike = Array.isArray(d.bikes) ? d.bikes[0] : (d.bikes as any)
+          return {
+            bikeId: d.bike_id,
+            label: bike ? `${bike.license_plate} ${bike.brand} ${bike.model}` : 'รถ (ไม่พบข้อมูล)',
+            startedByName: d.started_by_name ?? null,
+            kind: d.kind ?? 'daily',
+            lastActiveAt: d.last_active_at,
+            holdEnabled: holdBranchIdSet.has(d.branch_id),
+          }
+        })
+        // สาขา booking: ตัดอันที่หมดอายุ 10 นาทีแล้วออก · สาขาอื่น: โชว์ทั้งหมด
+        .filter(d => !d.holdEnabled || new Date(d.lastActiveAt).getTime() > draftCutoffMs)
+    } catch {
+      inProgressDraftItems = []
+    }
+  }
 
   const QUICK_ACTIONS = [
     { Icon: Search, label: 'ค้นหารถ',    href: '/staff/search' },
