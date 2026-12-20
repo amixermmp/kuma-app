@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { cookies } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import WebSettingsClient, { type ZoneRow, type ModelRow } from './WebSettingsClient'
@@ -14,10 +15,13 @@ export default async function WebSettingsPage({ searchParams }: { searchParams: 
   const { data: branchRows } = await admin.from('branches').select('id, name').order('name')
   const branches = branchRows ?? []
 
+  // เลือกสาขา: ?branch= ก่อน → ถ้าไม่มี ใช้สาขาล่าสุดที่เลือก (cookie) → ถ้าไม่มี ใช้สาขาแรก
   const { branch: wanted } = await searchParams
+  const cookieStore = await cookies()
+  const remembered = cookieStore.get('web_settings_branch')?.value
+  const chosenId = wanted ?? remembered
   const branch =
-    branches.find(b => b.id === wanted) ??
-    branches.find(b => /zame/i.test(b.name) && /ศรีราชา|sriracha/i.test(b.name)) ??
+    branches.find(b => b.id === chosenId) ??
     branches[0]
   if (!branch) redirect('/owner/settings')
 

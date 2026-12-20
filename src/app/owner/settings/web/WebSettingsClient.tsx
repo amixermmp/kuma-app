@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { Section, SettingsHeader, Toggle } from '../_shared'
 import { compressImagePng, compressImage } from '@/lib/compressImage'
@@ -439,6 +439,10 @@ export default function WebSettingsClient({ branches, branchId, mode, booking, l
   branches: { id: string; name: string }[]; branchId: string; mode: 'booking' | 'storefront'; booking: BookingSettings; lineId: string | null; monthlyClosed: boolean; monthlyBackMonth: number | null; zones: ZoneRow[]; models: ModelRow[]
 }) {
   const router = useRouter()
+  // จำสาขาที่กำลังดูไว้ ครั้งหน้าเปิดหน้านี้มาจะ default เป็นสาขานี้ (page.tsx อ่าน cookie นี้)
+  useEffect(() => {
+    document.cookie = `web_settings_branch=${branchId}; path=/owner/settings/web; max-age=31536000; samesite=lax`
+  }, [branchId])
   const [rows, setRows] = useState<{ key: number; zone: ZoneRow }[]>(zones.map((zone, i) => ({ key: i, zone })))
   const [nextKey, setNextKey] = useState(zones.length)
 
