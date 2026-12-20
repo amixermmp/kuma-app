@@ -191,7 +191,8 @@ export async function buildWebQuote(admin: any, input: QuoteInput): Promise<{ qu
 }
 
 // ราคา "เริ่มต้น" สำหรับการ์ดรุ่น: รายวัน / รายสัปดาห์ (7 วันจ่ายตามโปร เพดานรายเดือน) / รายเดือน
-export function startingPrices(rates: { daily: number; monthly: number; payDays: number }) {
-  const weekly = Math.min(rates.payDays * rates.daily, rates.monthly)
+// monthly = null → รุ่นนี้ไม่มีรายเดือน (เว็บโชว์แค่ วัน/สัปดาห์) รายสัปดาห์ไม่ต้องเอารายเดือนมา cap
+export function startingPrices(rates: { daily: number; monthly: number | null; payDays: number }) {
+  const weekly = rates.monthly != null ? Math.min(rates.payDays * rates.daily, rates.monthly) : rates.payDays * rates.daily
   return { daily: rates.daily, weekly, monthly: rates.monthly }
 }

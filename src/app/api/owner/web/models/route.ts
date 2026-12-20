@@ -17,6 +17,7 @@ export async function POST(request: Request) {
 
   const patch: Record<string, unknown> = {}
   if (typeof body.visible === 'boolean') patch.visible = body.visible
+  if (typeof body.monthly_hidden === 'boolean') patch.monthly_hidden = body.monthly_hidden
   if (body.photo_url !== undefined) patch.photo_url = typeof body.photo_url === 'string' && body.photo_url ? body.photo_url : null
   if (body.sort_order !== undefined) {
     if (!Number.isInteger(body.sort_order)) return NextResponse.json({ error: 'ลำดับต้องเป็นตัวเลข' }, { status: 400 })

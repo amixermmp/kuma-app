@@ -19,7 +19,7 @@ export async function GET(request: Request) {
     admin.from('branch_settings').select('line_id, receipt_phone, web_monthly_closed, web_monthly_back_month').eq('branch_id', branchId).maybeSingle(),
     admin.from('bikes').select('brand, model, photo_url, status').eq('branch_id', branchId),
     admin.from('branch_model_pricing').select('brand, model, daily_rate, monthly_rate, promo_pay_days').eq('branch_id', branchId),
-    admin.from('web_model_settings').select('brand, model, visible, photo_url, sort_order, web_year, web_cc').eq('branch_id', branchId),
+    admin.from('web_model_settings').select('brand, model, visible, photo_url, sort_order, web_year, web_cc, monthly_hidden').eq('branch_id', branchId),
     loadZones(admin, branchId),
   ])
   if (!branchRes.data) return NextResponse.json({ error: 'invalid_branch' }, { status: 404 })
@@ -45,7 +45,9 @@ export async function GET(request: Request) {
     if (w && w.visible === false) continue
     if (!p || p.daily_rate == null || Number(p.daily_rate) <= 0) continue
     const daily = Number(p.daily_rate)
-    const monthly = p.monthly_rate != null && Number(p.monthly_rate) > 0 ? Number(p.monthly_rate) : daily * 30
+    // รุ่นที่ติ๊ก "ไม่มีรายเดือน" ในหลังบ้าน → monthly = null (เว็บจะโชว์แค่ วัน/สัปดาห์)
+    const monthlyHidden = (w as { monthly_hidden?: boolean })?.monthly_hidden === true
+    const monthly = monthlyHidden ? null : (p.monthly_rate != null && Number(p.monthly_rate) > 0 ? Number(p.monthly_rate) : daily * 30)
     items.push({
       brand: m.brand,
       model: m.model,

@@ -31,7 +31,7 @@ export default async function WebSettingsPage({ searchParams }: { searchParams: 
       .eq('branch_id', branch.id).order('sort_order').order('created_at'),
     admin.from('bikes').select('brand, model, photo_url, status').eq('branch_id', branch.id),
     admin.from('branch_model_pricing').select('brand, model, daily_rate, monthly_rate').eq('branch_id', branch.id),
-    admin.from('web_model_settings').select('brand, model, visible, photo_url, sort_order, web_year, web_cc').eq('branch_id', branch.id),
+    admin.from('web_model_settings').select('brand, model, visible, photo_url, sort_order, web_year, web_cc, monthly_hidden').eq('branch_id', branch.id),
     admin.from('branch_settings').select('line_id, web_monthly_closed, web_monthly_back_month, web_slug, web_booking_enabled, web_booking_fee, promptpay_id, web_qr_url, delivery_enabled, delivery_fee, delivery_radius_km, shop_lat, shop_lng').eq('branch_id', branch.id).maybeSingle(),
   ])
 
@@ -58,6 +58,7 @@ export default async function WebSettingsPage({ searchParams }: { searchParams: 
       dailyRate: p?.daily_rate == null ? null : Number(p.daily_rate),
       monthlyRate: p?.monthly_rate == null ? null : Number(p.monthly_rate),
       visible: w ? w.visible : true,
+      monthlyHidden: (w as { monthly_hidden?: boolean })?.monthly_hidden === true,
       photoUrl: w?.photo_url ?? null,
       fallbackPhoto: b.photo_url ?? null,
       sortOrder: w?.sort_order ?? 0,

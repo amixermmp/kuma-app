@@ -14,7 +14,7 @@ export type ZoneRow = {
 export type ModelRow = {
   brand: string; model: string; bikeCount: number
   dailyRate: number | null; monthlyRate: number | null
-  visible: boolean; photoUrl: string | null; fallbackPhoto: string | null; sortOrder: number; webYear: string; webCc: string
+  visible: boolean; monthlyHidden: boolean; photoUrl: string | null; fallbackPhoto: string | null; sortOrder: number; webYear: string; webCc: string
 }
 
 const inputStyle: React.CSSProperties = {
@@ -139,7 +139,7 @@ function ModelCard({ branchId, initial }: { branchId: string; initial: ModelRow 
         <div style={{ fontWeight: 700, fontSize: '13px', color: '#111827' }}>{m.brand} {m.model}</div>
         <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '2px' }}>
           {m.bikeCount} คัน · {hasPrice
-            ? `฿${m.dailyRate!.toLocaleString()}/วัน · ${m.monthlyRate ? `฿${m.monthlyRate.toLocaleString()}/เดือน` : 'เดือน = วัน×30'}`
+            ? `฿${m.dailyRate!.toLocaleString()}/วัน · ${m.monthlyHidden ? 'ไม่มีรายเดือน' : (m.monthlyRate ? `฿${m.monthlyRate.toLocaleString()}/เดือน` : 'เดือน = วัน×30')}`
             : <span style={{ color: '#dc2626', fontWeight: 700 }}>ยังไม่ตั้งราคารายวัน — จะไม่ขึ้นเว็บ</span>}
         </div>
         {!m.photoUrl && m.fallbackPhoto && <div style={{ fontSize: '10px', color: '#9ca3af', marginTop: '2px' }}>ใช้รูปจากรถในระบบ — อัพโหลดรูปประจำรุ่นเพื่อใช้แทน</div>}
@@ -170,6 +170,11 @@ function ModelCard({ branchId, initial }: { branchId: string; initial: ModelRow 
               onChange={e => setM(p => ({ ...p, sortOrder: parseInt(e.target.value.replace(/\D/g, ''), 10) || 0 }))}
               onBlur={() => patch({ sort_order: m.sortOrder })} />
           </label>
+        </div>
+        {/* รุ่นนี้ไม่มีรายเดือน → เว็บโชว์แค่ วัน/สัปดาห์ */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '8px' }}>
+          <Toggle on={!m.monthlyHidden} onClick={async () => { const nextHidden = !m.monthlyHidden; setM(p => ({ ...p, monthlyHidden: nextHidden })); if (!(await patch({ monthly_hidden: nextHidden }))) setM(p => ({ ...p, monthlyHidden: !nextHidden })) }} />
+          <span style={{ fontSize: '11px', color: '#374151' }}>{m.monthlyHidden ? 'ไม่มีรายเดือน (เว็บโชว์แต่ วัน/สัปดาห์)' : 'มีรายเดือน'}</span>
         </div>
         {msg && <div style={{ fontSize: '11px', marginTop: '4px', color: msg.startsWith('✅') ? '#16a34a' : '#dc2626' }}>{msg}</div>}
       </div>
