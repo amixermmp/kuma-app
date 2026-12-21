@@ -38,6 +38,7 @@ type Props = {
   contactPhone: string | null
   contactLine: string | null
   theme?: 'kuma' | 'zame'
+  festivalBlocked?: boolean   // คาบเทศกาล = คิดราคาเต็ม ไม่ร่วมโปร/ส่วนลด
 }
 
 const ZAME_LOGO_WHITE = 'https://wvpeivfzeijzurfohtjr.supabase.co/storage/v1/object/sign/rental-photo/brand-assets/zame/zame-logo-vertical-white.png?token=eyJraWQiOiJhZDlmOTQ5OS1jMGMzLTQ4NDYtYWFlZC02ZTJhNWM2NjU5N2IiLCJhbGciOiJIUzI1NiJ9.eyJ1cmwiOiJyZW50YWwtcGhvdG8vYnJhbmQtYXNzZXRzL3phbWUvemFtZS1sb2dvLXZlcnRpY2FsLXdoaXRlLnBuZyIsInNjb3BlIjoiZG93bmxvYWQiLCJpYXQiOjE3OTAxNzY0NjUsImV4cCI6MTk0Nzg1NjQ2NX0.9i9Ljixdqv9HudEYPzdAe8GVpC27McCjB393Bqt1D10'
@@ -60,7 +61,7 @@ function fmtTime(iso: string) {
 export default function BookingConfirmCard(props: Props) {
   const { bookingRef, createdAt, startDatetime, endDatetime, totalDays, dailyRate, totalAmount, displayBrand, displayModel,
     bike, customerName, customerPhone, customerHotel, deliveryType, deliveryAddress, notes,
-    shop, contactPhone, contactLine, theme = 'kuma' } = props
+    shop, contactPhone, contactLine, theme = 'kuma', festivalBlocked = false } = props
   const isZame = theme === 'zame'
   // ZAME เจอลูกค้าต่างชาติเยอะ — ป้ายทุกจุดเลยขึ้นสองภาษา ไทย/อังกฤษ (KUMA ยังคงเป็นไทยล้วนเหมือนเดิม)
   const bi = (th: string, en: string) => isZame ? `${th} / ${en}` : th
@@ -261,6 +262,16 @@ export default function BookingConfirmCard(props: Props) {
                     </>
                   )}
                 </div>
+              </div>
+            )}
+
+            {festivalBlocked && (
+              <div style={{
+                marginBottom: '16px', background: '#fff7ed', border: '1px solid #fdba74',
+                borderRadius: '10px', padding: '10px 12px', fontSize: '12px', color: '#9a3412', lineHeight: 1.6,
+              }}>
+                🎉 เนื่องจากเป็นช่วงเทศกาล จึงไม่สามารถใช้ร่วมกับโปรโมชั่นหรือส่วนลดใดๆ ได้นะคะ
+                {isZame && <><br />During the festival period, promotions and discounts are not applicable.</>}
               </div>
             )}
 

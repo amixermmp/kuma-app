@@ -2,6 +2,7 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getStaffOwnBranchId } from '@/lib/staffBranch'
+import { getBranchFestivalPeriods, rentalFestivalHit } from '@/lib/festival'
 import Link from 'next/link'
 import BookingConfirmCard from './BookingConfirmCard'
 
@@ -55,6 +56,10 @@ export default async function BookingConfirmPage({ params }: { params: { bikeId:
   const displayBrand = bike?.brand ?? booking.requested_brand ?? ''
   const displayModel = bike?.model ?? booking.requested_model ?? ''
 
+  // คาบเทศกาลไหม (กฎข้อ 1) — ใช้วันที่จริงของคิวนี้ โชว์ข้อความ "ไม่ร่วมโปร" บนใบจอง
+  const festivalPeriods = await getBranchFestivalPeriods(supabase, booking.branch_id ?? BRANCH_ID)
+  const festivalBlocked = !!rentalFestivalHit(festivalPeriods, new Date(booking.start_datetime), booking.total_days)
+
   return (
     <div className="app-wrap">
 
@@ -87,6 +92,7 @@ export default async function BookingConfirmPage({ params }: { params: { bikeId:
         contactPhone={settings?.contact_phone ?? null}
         contactLine={settings?.contact_line ?? null}
         theme={branchReceipt?.document_theme === 'zame' ? 'zame' : 'kuma'}
+        festivalBlocked={festivalBlocked}
       />
     </div>
   )
