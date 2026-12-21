@@ -27,14 +27,14 @@ export default async function RentalDetailPage({ params }: { params: Promise<{ i
 
   // ลองรายวันก่อน ไม่เจอค่อยรายเดือน (UUID ต่างตารางไม่ชนกัน)
   const { data: daily } = await supabase.from('rentals')
-    .select(`id, branch_id, bike_id, status, start_datetime, expected_end_datetime, total_days, daily_rate, total_amount, deposit_amount, payment_method, notes, customer_signature, send_fuel_full, return_type, return_address, return_fee, ${bikeSelect}, ${custSelect}`)
+    .select(`id, branch_id, bike_id, status, start_datetime, expected_end_datetime, total_days, daily_rate, total_amount, deposit_amount, deposit_method, payment_method, notes, customer_signature, send_fuel_full, return_type, return_address, return_fee, ${bikeSelect}, ${custSelect}`)
     .eq('id', id).maybeSingle()
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let monthly: any = null
   if (!daily) {
     const { data } = await supabase.from('monthly_rentals')
-      .select(`id, branch_id, bike_id, status, start_date, pickup_time, payment_day, monthly_rate, deposit_amount, customer_signature, ${bikeSelect}, ${custSelect}`)
+      .select(`id, branch_id, bike_id, status, start_date, pickup_time, payment_day, monthly_rate, deposit_amount, deposit_method, customer_signature, ${bikeSelect}, ${custSelect}`)
       .eq('id', id).maybeSingle()
     monthly = data
   }
@@ -69,6 +69,8 @@ export default async function RentalDetailPage({ params }: { params: Promise<{ i
     endLocal: type === 'daily' ? utcToBangkokLocal(r.expected_end_datetime) : null,
     paymentDay: type === 'monthly' ? r.payment_day : null,
     fuelFull: type === 'daily' ? r.send_fuel_full !== false : true,
+    depositAmount: Number(r.deposit_amount ?? 0),
+    depositMethod: r.deposit_method === 'id_card' ? 'id_card' : 'cash',
     returnType: type === 'daily' ? r.return_type : null,
     returnAddress: type === 'daily' ? r.return_address : null,
     returnFee: type === 'daily' ? Number(r.return_fee ?? 0) : null,

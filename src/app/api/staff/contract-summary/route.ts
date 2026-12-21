@@ -24,12 +24,12 @@ export async function GET(request: NextRequest) {
   let contract: any
   if (type === 'daily') {
     const { data } = await supabase.from('rentals')
-      .select('branch_id, start_datetime, expected_end_datetime, total_days, send_fuel_full, return_type, return_address, return_fee, bikes(id, brand, model, license_plate, odometer)')
+      .select('branch_id, start_datetime, expected_end_datetime, total_days, send_fuel_full, return_type, return_address, return_fee, deposit_amount, deposit_method, bikes(id, brand, model, license_plate, odometer)')
       .eq('id', id).maybeSingle()
     contract = data
   } else {
     const { data } = await supabase.from('monthly_rentals')
-      .select('branch_id, start_date, pickup_time, payment_day, bikes(id, brand, model, license_plate, odometer)')
+      .select('branch_id, start_date, pickup_time, payment_day, deposit_amount, deposit_method, bikes(id, brand, model, license_plate, odometer)')
       .eq('id', id).maybeSingle()
     contract = data
   }
@@ -53,6 +53,8 @@ export async function GET(request: NextRequest) {
     endLocal: type === 'daily' ? utcToBangkokLocal(contract.expected_end_datetime) : null,
     paymentDay: type === 'monthly' ? contract.payment_day : null,
     fuelFull: type === 'daily' ? contract.send_fuel_full !== false : searchParams.get('fuelFull') !== '0',
+    depositAmount: Number(contract.deposit_amount ?? 0),
+    depositMethod: contract.deposit_method === 'id_card' ? 'id_card' : 'cash',
     returnType: type === 'daily' ? contract.return_type : null,
     returnAddress: type === 'daily' ? contract.return_address : null,
     returnFee: type === 'daily' ? Number(contract.return_fee ?? 0) : null,

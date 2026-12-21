@@ -12,6 +12,8 @@ export type ContractSummaryInput = {
   endLocal?: string | null      // เวลาคืน (รายวันเท่านั้น)
   paymentDay?: number | null    // วันครบกำหนดชำระ (รายเดือนเท่านั้น)
   fuelFull: boolean             // ตอนส่งรถ น้ำมันเต็มถังไหม (false = ไม่เต็ม ทางร้านแถมให้)
+  depositAmount?: number | null          // ยอดมัดจำ (0 = ไม่มี/นักศึกษา/มีหลักฐานที่พัก)
+  depositMethod?: 'cash' | 'id_card' | null // วางบัตรประชาชนแทนมัดจำ (id_card) หรือเงิน (cash)
   returnType?: 'shop' | 'offsite' | null
   returnAddress?: string | null
   returnFee?: number | null
@@ -85,6 +87,14 @@ export function buildContractSummary(i: ContractSummaryInput): string {
   lines.push(i.fuelFull
     ? bi('⛽ น้ำมันเติมแก๊สโซฮอล์ 95 ตอนรับรถน้ำมันเต็มถัง ตอนคืนลูกค้าเติมคืนทางร้านเต็มถังนะคะ', '⛽ Fuel: Gasohol 95. The tank is full at pick-up. Please refill it to full before returning it to us')
     : bi('⛽ น้ำมันเติมแก๊สโซฮอล์ 95 ตอนรับรถน้ำมันไม่เต็มถัง (ทางร้านแถมให้) ตอนคืนไม่ต้องเติมนะคะ', '⛽ Fuel: Gasohol 95. The tank is not full at pick-up (complimentary). No need to refill when returning'))
+
+  // มัดจำ — แสดงทุกกรณี (วางบัตร ปชช. / มัดจำเงิน / ไม่มีมัดจำ)
+  const dep = i.depositAmount ?? 0
+  lines.push(i.depositMethod === 'id_card'
+    ? bi('🪪 วางบัตรประชาชนไว้แทนมัดจำ ทางร้านคืนบัตรให้ตอนมาคืนรถนะคะ', '🪪 ID card held in place of a deposit — returned when you bring the bike back')
+    : dep > 0
+      ? bi(`💰 มัดจำ ${dep.toLocaleString()} บาท ทางร้านเก็บไว้เป็นหลักประกัน คืนให้ตอนคืนรถนะคะ`, `💰 Deposit: ${dep.toLocaleString()} THB, held as security and returned when you return the bike`)
+      : bi('💰 รายการนี้ไม่มีมัดจำค่ะ', '💰 No deposit required for this rental'))
 
   // บรรทัดเตือนน้ำมันเครื่อง — เฉพาะเช่ายาว (รายเดือน หรือ รายวัน ≥ LONG_RENTAL_DAYS วัน) และรู้ไมล์ปัจจุบัน
   const isLong = i.type === 'monthly' || (i.rentalDays != null && i.rentalDays >= LONG_RENTAL_DAYS)

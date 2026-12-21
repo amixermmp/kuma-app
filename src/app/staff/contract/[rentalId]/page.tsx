@@ -21,7 +21,7 @@ export default async function ContractPage({ params }: { params: Promise<{ renta
       .from('rentals')
       .select(`
         id, branch_id, start_datetime, expected_end_datetime, total_days, daily_rate,
-        total_amount, deposit_amount, discount, payment_method, created_at, notes,
+        total_amount, deposit_amount, deposit_method, discount, payment_method, created_at, notes,
         customer_signature, send_fuel_full, return_type, return_address, return_fee,
         bikes(id, license_plate, brand, model, color, odometer, lessor_profiles(name, id_card_number, signature_data)),
         customers(name, phone, workplace)
@@ -63,6 +63,10 @@ export default async function ContractPage({ params }: { params: Promise<{ renta
     startLocal: utcToBangkokLocal(rental.start_datetime),
     endLocal: utcToBangkokLocal(rental.expected_end_datetime),
     fuelFull: rental.send_fuel_full !== false,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    depositAmount: Number((rental as any).deposit_amount ?? 0),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    depositMethod: (rental as any).deposit_method === 'id_card' ? 'id_card' : 'cash',
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     returnType: (rental as any).return_type, returnAddress: (rental as any).return_address, returnFee: Number((rental as any).return_fee ?? 0),
     emergencyPhone: branchReceipt?.contact_phone || branchReceipt?.receipt_phone || null,

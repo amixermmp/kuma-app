@@ -731,6 +731,7 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
         brand: bike.brand, model: bike.model, plate: bike.license_plate,
         startLocal: `${startDate}T${startTime}`, endLocal: isMonthlyContract ? null : `${endDate}T${endTime}`,
         paymentDay: isMonthlyContract ? paymentDay : null, fuelFull,
+        depositAmount: parseFloat(depositAmount) || 0, depositMethod,
         returnType: isMonthlyContract ? null : returnType, returnAddress, returnFee: returnFeeAmount,
         emergencyPhone: contactPhone, todayLocal: bangkokTodayLocal(),
         rentalDays: isMonthlyContract || !endDate
