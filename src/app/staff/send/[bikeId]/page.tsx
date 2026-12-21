@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { findModelBookingConflict } from '@/lib/bookingConflicts'
 import { getPromoPayDays, resolveSingleBikeRate } from '@/lib/bikeCatalog'
+import { parseFestivalPeriods } from '@/lib/festival'
 import { getEngineOilDue } from '@/lib/engineOilReminder'
 import SendCarForm from './SendCarForm'
 
@@ -40,7 +41,7 @@ export default async function SendCarPage({
 
   const { data: branchQr } = await supabase
     .from('branch_settings')
-    .select('payment_qr_daily_url, payment_qr_monthly_url, line_qr_url, line_id, whatsapp_qr_url, whatsapp_number, student_promo_university, contact_phone, receipt_phone, document_theme')
+    .select('payment_qr_daily_url, payment_qr_monthly_url, line_qr_url, line_id, whatsapp_qr_url, whatsapp_number, student_promo_university, contact_phone, receipt_phone, document_theme, festival_periods')
     .eq('branch_id', bike.branch_id)
     .maybeSingle()
 
@@ -131,6 +132,7 @@ export default async function SendCarPage({
       prefillTo={searchParams.to}
       upcomingBookings={allUpcomingBookings}
       promoPayDays={promoPayDays}
+      festivalPeriods={parseFestivalPeriods(branchQr?.festival_periods)}
       qrDailyUrl={branchQr?.payment_qr_daily_url ?? null}
       qrMonthlyUrl={branchQr?.payment_qr_monthly_url ?? null}
       lineQrUrl={branchQr?.line_qr_url ?? null}

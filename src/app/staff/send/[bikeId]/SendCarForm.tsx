@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import PhotoUpload from '@/components/PhotoUpload'
 import SignaturePad from '@/components/SignaturePad'
 import { calcShortPrice, calcLongPrice, calendarDays, calcExcessHours, calcOvertimeCharge } from '@/lib/pricing'
+import { rentalFestivalHit, FESTIVAL_PAY_DAYS, type FestivalPeriod } from '@/lib/festival'
 import { isThaiIdNumber, idAndSlipNameMatch } from '@/lib/customer'
 import CopyBlock from '@/components/staff/CopyBlock'
 import { buildContractSummary, bangkokTodayLocal } from '@/lib/contractSummary'
@@ -204,6 +205,7 @@ type Props = {
   prefillTo?: string
   upcomingBookings?: UpcomingBooking[]
   promoPayDays?: number
+  festivalPeriods?: FestivalPeriod[]    // ช่วงเทศกาลปิดโปรของสาขานี้ (จาก branch_settings)
   qrDailyUrl?: string | null
   qrMonthlyUrl?: string | null
   lineQrUrl?: string | null
@@ -282,7 +284,7 @@ function bkkTimePart(iso: string): string {
 }
 
 // ── Component ────────────────────────────────────────────────────────────────
-export default function SendCarForm({ bike, staffId, promotions, prefillBooking, serverDraft = null, prefillFrom, prefillTo, upcomingBookings, promoPayDays = 5, qrDailyUrl, qrMonthlyUrl, lineQrUrl, lineId, whatsappQrUrl, whatsappNumber, studentPromoUniversity, contactPhone, documentTheme = 'kuma', engineDueKm = null, engineIntervalKm = null }: Props) {
+export default function SendCarForm({ bike, staffId, promotions, prefillBooking, serverDraft = null, prefillFrom, prefillTo, upcomingBookings, promoPayDays = 5, festivalPeriods = [], qrDailyUrl, qrMonthlyUrl, lineQrUrl, lineId, whatsappQrUrl, whatsappNumber, studentPromoUniversity, contactPhone, documentTheme = 'kuma', engineDueKm = null, engineIntervalKm = null }: Props) {
   const DRAFT_KEY = `send_draft_${bike.id}`
   const [showWhatsapp, setShowWhatsapp] = useState(false)
 
@@ -633,9 +635,14 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
   const isCheaperActualPrice = bookingRate != null && bookingRate > bike.daily_rate
   const baseDailyRate = isUpgradePrice ? bookingRate! : bike.daily_rate
 
+  // ── ช่วงเทศกาลปิดโปร (กฎข้อ 1: วันเช่าแตะช่วงเทศกาล = บล็อกโปรทั้งสัญญา) ──
+  const festivalHit = validDates ? rentalFestivalHit(festivalPeriods, startDt, totalDays) : null
+  const effectivePayDays = festivalHit ? FESTIVAL_PAY_DAYS : promoPayDays  // เทศกาล = จ่ายเต็ม ไม่ฟรีวัน
+
   // โปรราคานักศึกษา — owner ตั้งค่าเองว่าสาขา/รุ่นไหนร่วมรายการ (ว่าง = ทุกสาขา/ทุกรุ่น) และลดกี่บาท/วัน
+  // ช่วงเทศกาลปิดโปร → ใช้ราคานักศึกษาไม่ได้ (ซ่อนปุ่ม + ไม่ถามมหาลัย + คิดราคาเต็ม)
   const studentPromoConfig = promotions.find(p => p.is_student_promo)
-  const studentPromoEligible = !!studentPromoConfig &&
+  const studentPromoEligible = !festivalHit && !!studentPromoConfig &&
     (!studentPromoConfig.branch_ids || studentPromoConfig.branch_ids.length === 0 || studentPromoConfig.branch_ids.includes(bike.branch_id)) &&
     (!studentPromoConfig.eligible_models || studentPromoConfig.eligible_models.length === 0 ||
       studentPromoConfig.eligible_models.some(m => m.brand === bike.brand && m.model === bike.model))
@@ -692,15 +699,15 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
   const ndr = studentPromo && studentPromoEligible ? baseDailyRate - studentDiscountPerDay : baseDailyRate
   const mcr = parseFloat(mMonthlyRate) || bike.monthly_rate || bike.daily_rate * 30
 
-  const longResult  = isLongRental && totalDays > 0 ? calcLongPrice(startDt, billingEndDt, ndr, mcr, promoPayDays) : null
-  const shortResult = !isLongRental ? calcShortPrice(totalDays, ndr, mcr, promoPayDays) : null
+  const longResult  = isLongRental && totalDays > 0 ? calcLongPrice(startDt, billingEndDt, ndr, mcr, effectivePayDays) : null
+  const shortResult = !isLongRental ? calcShortPrice(totalDays, ndr, mcr, effectivePayDays) : null
 
   const daysTotal  = isLongRental ? (longResult?.total ?? 0) : (shortResult?.total ?? 0)
 
   // Discount = difference from non-student price (for record-keeping) — เทียบแค่ราคาฐาน ไม่รวมล่วงเวลา
   const normalDaysTotal = isLongRental
-    ? (calcLongPrice(startDt, billingEndDt, baseDailyRate, mcr, promoPayDays)?.total ?? 0)
-    : calcShortPrice(totalDays, baseDailyRate, mcr, promoPayDays).total
+    ? (calcLongPrice(startDt, billingEndDt, baseDailyRate, mcr, effectivePayDays)?.total ?? 0)
+    : calcShortPrice(totalDays, baseDailyRate, mcr, effectivePayDays).total
   const discount = studentPromo ? Math.max(0, normalDaysTotal - daysTotal) : 0
 
   // เศษชั่วโมงเกินขอบเขตวันที่คิดราคาไปแล้ว — เก็บล่วงหน้าไปเลยตอนส่งรถ (ไม่เกี่ยวกับสัญญารายเดือน)
@@ -1522,6 +1529,16 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
         {/* เป็นนักศึกษาแต่คันนี้ไม่เข้าเงื่อนไขโปรที่สาขาอื่นตั้งไว้ — บอกพนักงานไว้เผื่อลูกค้าถาม */}
         {isStudent && studentPromoConfig && !studentPromoEligible && (
           <ScriptBox>รุ่นนี้ไม่ร่วมโปรราคานักศึกษา จะเป็นราคาปกตินะคะ (แต่ยังฟรีมัดจำอยู่)</ScriptBox>
+        )}
+
+        {/* ช่วงเทศกาล — คิดราคาเต็ม ไม่รวมโปร */}
+        {festivalHit && totalDays > 0 && (
+          <div style={{
+            background: '#fff7ed', border: '1px solid #fdba74', borderRadius: '12px',
+            padding: '12px 14px', marginBottom: '12px', color: '#9a3412', fontSize: '13px', fontWeight: 600,
+          }}>
+            🎉 ช่วงเทศกาล <strong>{festivalHit.label}</strong> — คิดราคาเต็ม ไม่รวมโปร (ไม่มีวันฟรี 7 วันจ่าย {promoPayDays} วัน และไม่มีราคานักศึกษา)
+          </div>
         )}
 
         {/* Price hero */}

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { bangkokToUTC } from '@/lib/time'
 import { calcRentQuote, calendarDays, calcExcessHours, calcOvertimeCharge } from '@/lib/pricing'
+import { rentalFestivalHit, FESTIVAL_PAY_DAYS, type FestivalPeriod } from '@/lib/festival'
 import QuarterHourInput from '@/components/staff/QuarterHourInput'
 import { Bike as BikeIcon, GraduationCap, Home, Send, CalendarCheck } from 'lucide-react'
 
@@ -28,6 +29,7 @@ type Props = {
   preFrom: string | null
   preTo: string | null
   promoPayDays?: number
+  festivalPeriods?: FestivalPeriod[]
 }
 
 const SOURCES = [
@@ -45,7 +47,7 @@ function fmtDateShort(iso: string) {
   })
 }
 
-export default function BookingForm({ bike, staffId, preFrom, preTo, promoPayDays = 5 }: Props) {
+export default function BookingForm({ bike, staffId, preFrom, preTo, promoPayDays = 5, festivalPeriods = [] }: Props) {
   const router = useRouter()
 
   const [from, setFrom]                 = useState(preFrom ?? '')
@@ -66,20 +68,25 @@ export default function BookingForm({ bike, staffId, preFrom, preTo, promoPayDay
   // นับวันตามวันปฏิทินเหมือนหน้าส่งรถ — เศษชั่วโมงไม่ปัดขึ้นเป็นวัน (คิดเป็นค่าล่วงเวลาตอนคืนแทน)
   const totalDays = startDt && endDt && endDt > startDt ? calendarDays(startDt, endDt) : 0
 
-  const ndr = studentPromo ? bike.daily_rate - 50 : bike.daily_rate
+  // ── ช่วงเทศกาลปิดโปร (กฎข้อ 1: วันเช่าแตะช่วงเทศกาล = บล็อกโปรทั้งสัญญา) ──
+  const festivalHit = startDt && totalDays > 0 ? rentalFestivalHit(festivalPeriods, startDt, totalDays) : null
+  const effectivePayDays = festivalHit ? FESTIVAL_PAY_DAYS : promoPayDays
+  const studentAllowed = !festivalHit
+
+  const ndr = studentPromo && studentAllowed ? bike.daily_rate - 50 : bike.daily_rate
   const mcr = bike.monthly_rate ?? bike.daily_rate * 30
   const isLong = totalDays >= 30
 
-  const quote = startDt && totalDays > 0 ? calcRentQuote(startDt, totalDays, ndr, mcr, promoPayDays) : null
+  const quote = startDt && totalDays > 0 ? calcRentQuote(startDt, totalDays, ndr, mcr, effectivePayDays) : null
   const longResult  = quote?.longResult ?? null
   const shortResult = quote?.shortResult ?? null
 
   // discount = diff from non-student price (for API record) — เทียบแค่ราคาฐาน ไม่รวมล่วงเวลา
   // (ล่วงเวลาไม่เกี่ยวกับส่วนลดนักศึกษา คิดเท่ากันทุกคน)
   const normalTotal = startDt && totalDays > 0
-    ? calcRentQuote(startDt, totalDays, bike.daily_rate, mcr, promoPayDays).total
+    ? calcRentQuote(startDt, totalDays, bike.daily_rate, mcr, effectivePayDays).total
     : 0
-  const discount = studentPromo ? Math.max(0, normalTotal - (quote?.total ?? 0)) : 0
+  const discount = studentPromo && studentAllowed ? Math.max(0, normalTotal - (quote?.total ?? 0)) : 0
 
   // เศษชั่วโมงเกินขอบเขตวันที่คิดราคาไปแล้ว — รวมเข้าราคาที่เสนอลูกค้าเลย จะได้ไม่ต้องมาเก็บเพิ่มทีหลังถ้าคืนตรงเวลาที่ตกลง
   const excessHours = startDt && endDt && totalDays > 0 ? calcExcessHours(startDt, endDt, totalDays) : 0
@@ -215,7 +222,14 @@ export default function BookingForm({ bike, staffId, preFrom, preTo, promoPayDay
           </div>
         )}
 
-        {/* โปรโมชั่น — student promo */}
+        {/* โปรโมชั่น — student promo (ช่วงเทศกาลปิดโปร = ซ่อนตัวเลือก คิดราคาเต็ม) */}
+        {festivalHit ? (
+          <div className="card" style={{ background: '#fff7ed', border: '1px solid #fdba74' }}>
+            <div style={{ color: '#9a3412', fontSize: '13px', fontWeight: 600 }}>
+              🎉 ช่วงเทศกาล <strong>{festivalHit.label}</strong> — คิดราคาเต็ม ไม่รวมโปร (ไม่มีวันฟรี และไม่มีราคานักศึกษา)
+            </div>
+          </div>
+        ) : (
         <div className="card">
           <div className="card-title">โปรโมชั่น</div>
           <div style={{ display: 'flex', gap: '8px' }}>
@@ -241,6 +255,7 @@ export default function BookingForm({ bike, staffId, preFrom, preTo, promoPayDay
             </div>
           )}
         </div>
+        )}
 
         {/* Customer */}
         <div className="card">

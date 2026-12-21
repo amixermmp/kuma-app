@@ -2,6 +2,7 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getPromoPayDays, resolveSingleBikeRate } from '@/lib/bikeCatalog'
+import { getBranchFestivalPeriods } from '@/lib/festival'
 import BookingForm from './BookingForm'
 
 export const dynamic = 'force-dynamic'
@@ -35,7 +36,10 @@ export default async function BookingPage({
   if (!bike) redirect('/staff/search')
 
   const resolvedBike = await resolveSingleBikeRate(supabase, bike)
-  const promoPayDays = await getPromoPayDays(supabase, bike.brand, bike.model, bike.branch_id)
+  const [promoPayDays, festivalPeriods] = await Promise.all([
+    getPromoPayDays(supabase, bike.brand, bike.model, bike.branch_id),
+    getBranchFestivalPeriods(supabase, bike.branch_id),
+  ])
 
   return (
     <BookingForm
@@ -45,6 +49,7 @@ export default async function BookingPage({
       preFrom={searchParams.from ?? null}
       preTo={searchParams.to ?? null}
       promoPayDays={promoPayDays}
+      festivalPeriods={festivalPeriods}
     />
   )
 }

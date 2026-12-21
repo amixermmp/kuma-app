@@ -2,6 +2,7 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getPromoPayDays, getBranchModelPricing } from '@/lib/bikeCatalog'
+import { getBranchFestivalPeriods } from '@/lib/festival'
 import { getStaffOwnBranchId } from '@/lib/staffBranch'
 import BookingModelForm from './BookingModelForm'
 
@@ -22,9 +23,10 @@ export default async function BookingModelPage({
   // เรทรายเดือนมาตรฐานของรุ่นนี้ที่สาขานี้ — ใช้คิด cap รายเดือนให้ตรงกับหน้าส่งรถ
   const admin = createAdminClient()
   const staffBranchId = await getStaffOwnBranchId(staffId)
-  const [standard, promoPayDays] = await Promise.all([
+  const [standard, promoPayDays, festivalPeriods] = await Promise.all([
     getBranchModelPricing(admin, staffBranchId ?? '', brand, model),
     getPromoPayDays(admin, brand, model, staffBranchId),
+    getBranchFestivalPeriods(admin, staffBranchId ?? ''),
   ])
 
   return (
@@ -37,6 +39,7 @@ export default async function BookingModelPage({
       to={to}
       staffId={staffId}
       promoPayDays={promoPayDays}
+      festivalPeriods={festivalPeriods}
     />
   )
 }

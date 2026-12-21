@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { lineReply } from '@/lib/line'
 import { bangkokToUTC, utcToBangkokLocal } from '@/lib/time'
 import { calendarDays, calcRentQuote, calcShortPrice, calcExcessHours, calcOvertimeCharge } from '@/lib/pricing'
+import { getBranchFestivalPeriods, rentalFestivalHit, FESTIVAL_PAY_DAYS, type FestivalPeriod } from '@/lib/festival'
 import { searchBikes } from '@/lib/bikeSearch'
 import { checkBlacklist } from '@/lib/blacklist'
 import { isBotActiveNow, type WeekSchedule, type TodayOverride } from '@/lib/botSchedule'
@@ -303,17 +304,21 @@ function parseBkk(local: unknown): { utcIso: string; wall: Date } | null {
 
 // ราคาเดียวกับหน้าจองของพนักงานเป๊ะ — โปร 7 วันจ่าย N + cap รายเดือน + ค่าเกินเวลา
 // studentPromo = นักศึกษา ม.เกษตร: หัก 50 จากเรทรายวันก่อนคิดทั้งก้อน (เหมือน BookingForm) ค่าล่วงเวลาใช้เรทปกติ
-function quoteFor(start: Date, end: Date, dailyRate: number, monthlyRate: number | null, payDays: number, studentPromo = false) {
+function quoteFor(start: Date, end: Date, dailyRate: number, monthlyRate: number | null, payDays: number, studentPromo = false, festivalPeriods: FestivalPeriod[] = []) {
   const days = calendarDays(start, end)
+  // ช่วงเทศกาลปิดโปร (กฎข้อ 1): วันเช่าแตะช่วงเทศกาล = จ่ายเต็ม ไม่ฟรีวัน + ใช้ราคานักศึกษาไม่ได้
+  const festivalHit = rentalFestivalHit(festivalPeriods, start, days)
+  const effPayDays = festivalHit ? FESTIVAL_PAY_DAYS : payDays
+  const effStudent = studentPromo && !festivalHit
   const mcr = monthlyRate ?? dailyRate * 30
-  const ndr = studentPromo ? dailyRate - STUDENT_PROMO_DISCOUNT : dailyRate
-  const quote = calcRentQuote(start, days, ndr, mcr, payDays)
-  const normalTotal = studentPromo ? calcRentQuote(start, days, dailyRate, mcr, payDays).total : quote.total
-  const discount = studentPromo ? Math.max(0, normalTotal - quote.total) : 0
+  const ndr = effStudent ? dailyRate - STUDENT_PROMO_DISCOUNT : dailyRate
+  const quote = calcRentQuote(start, days, ndr, mcr, effPayDays)
+  const normalTotal = effStudent ? calcRentQuote(start, days, dailyRate, mcr, effPayDays).total : quote.total
+  const discount = effStudent ? Math.max(0, normalTotal - quote.total) : 0
   const overtimeHours = calcExcessHours(start, end, days)
   const overtime = calcOvertimeCharge(overtimeHours, dailyRate)
   const promoApplied = !quote.isLong && !!quote.shortResult && quote.shortResult.calcDays < days
-  return { days, rentTotal: quote.total, overtimeHours, overtime, total: quote.total + overtime, promoApplied, discount }
+  return { days, rentTotal: quote.total, overtimeHours, overtime, total: quote.total + overtime, promoApplied, discount, festival: festivalHit?.label ?? null }
 }
 
 // ราคาสรุปของสาขาสำหรับใส่ในคู่มือ — อ่านสดจากตารางราคาในแอป เฉพาะรุ่นที่มีรถที่สาขานี้จริง (ไม่ค้างราคาเก่า)
@@ -359,6 +364,7 @@ function validatePeriod(input: Record<string, unknown>) {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function executeTool(name: string, input: Record<string, any>, branchId: string) {
   const supabase = createAdminClient()
+  const festivalPeriods = await getBranchFestivalPeriods(supabase, branchId) // ช่วงเทศกาลปิดโปรของสาขา
 
   if (name === 'check_availability') {
     const period = validatePeriod(input)
@@ -381,7 +387,7 @@ async function executeTool(name: string, input: Record<string, any>, branchId: s
 
     const studentPromo = input.customer_type === 'kaset_student'
     const models = Array.from(groups.values()).map(g => {
-      const q = quoteFor(s.wall, e.wall, g.daily_rate, g.monthly_rate, g.promo_pay_days, studentPromo)
+      const q = quoteFor(s.wall, e.wall, g.daily_rate, g.monthly_rate, g.promo_pay_days, studentPromo, festivalPeriods)
       return {
         brand: g.brand,
         model: g.model,
@@ -389,8 +395,9 @@ async function executeTool(name: string, input: Record<string, any>, branchId: s
         daily_rate: g.daily_rate,
         rental_days: q.days,
         rent_total: q.rentTotal,
-        student_discount: studentPromo ? q.discount : null,
+        student_discount: q.discount || null,
         promo: q.promoApplied ? `โปร 7 วันจ่าย ${g.promo_pay_days} วัน` : null,
+        festival: q.festival ? `ช่วงเทศกาล ${q.festival} — ราคาเต็ม ไม่มีโปร/ส่วนลดนักศึกษา` : null,
         overtime_hours: q.overtimeHours,
         overtime_charge: q.overtime,
         total: q.total,
@@ -411,7 +418,7 @@ async function executeTool(name: string, input: Record<string, any>, branchId: s
     const bike = bikes.find(b => b.available && norm(b.brand) === norm(input.brand) && norm(b.model) === norm(input.model))
     if (!bike) return { success: false, error: 'รุ่นนี้ไม่ว่างแล้วในช่วงเวลานี้' }
 
-    const q = quoteFor(s.wall, e.wall, bike.daily_rate, bike.monthly_rate, bike.promo_pay_days, input.customer_type === 'kaset_student')
+    const q = quoteFor(s.wall, e.wall, bike.daily_rate, bike.monthly_rate, bike.promo_pay_days, input.customer_type === 'kaset_student', festivalPeriods)
 
     // หา staff คนแรกของสาขา (ใช้เป็น staff_id ของ bot)
     const { data: staffRow } = await supabase

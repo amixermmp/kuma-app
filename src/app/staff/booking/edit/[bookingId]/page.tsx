@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/admin'
 import Link from 'next/link'
 import { getPromoPayDays, getBranchModelPricing } from '@/lib/bikeCatalog'
+import { getBranchFestivalPeriods } from '@/lib/festival'
 import EditBookingForm from './EditBookingForm'
 
 export const dynamic = 'force-dynamic'
@@ -47,6 +48,7 @@ export default async function EditBookingPage({ params }: { params: { bookingId:
   const standard = promoBrand && promoModel ? await getBranchModelPricing(supabase, booking.branch_id, promoBrand, promoModel) : null
   const monthlyRate = bike?.monthly_rate ?? standard?.monthlyRate ?? booking.daily_rate * 30
   const promoPayDays = promoBrand && promoModel ? await getPromoPayDays(supabase, promoBrand, promoModel, booking.branch_id) : 5
+  const festivalPeriods = await getBranchFestivalPeriods(supabase, booking.branch_id)
 
   return (
     <EditBookingForm
@@ -64,6 +66,7 @@ export default async function EditBookingPage({ params }: { params: { bookingId:
       }}
       monthlyRate={monthlyRate}
       promoPayDays={promoPayDays}
+      festivalPeriods={festivalPeriods}
     />
   )
 }

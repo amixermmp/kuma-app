@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { bangkokToUTC } from '@/lib/time'
 import { calcRentQuote, calendarDays, calcExcessHours, calcOvertimeCharge } from '@/lib/pricing'
+import { rentalFestivalHit, FESTIVAL_PAY_DAYS, type FestivalPeriod } from '@/lib/festival'
 import { Bike as BikeIcon, Home, Send, CalendarCheck } from 'lucide-react'
 
 type Props = {
@@ -16,6 +17,7 @@ type Props = {
   to: string
   staffId: string
   promoPayDays?: number
+  festivalPeriods?: FestivalPeriod[]
 }
 
 const SOURCES = [
@@ -36,7 +38,7 @@ function fmtTime(iso: string) {
   })
 }
 
-export default function BookingModelForm({ brand, model, dailyRate, monthlyRate, from, to, staffId, promoPayDays = 5 }: Props) {
+export default function BookingModelForm({ brand, model, dailyRate, monthlyRate, from, to, staffId, promoPayDays = 5, festivalPeriods = [] }: Props) {
   const router = useRouter()
 
   const [customerName, setCustomerName]   = useState('')
@@ -50,7 +52,10 @@ export default function BookingModelForm({ brand, model, dailyRate, monthlyRate,
 
   // ใช้ตารางคิดเงินกลางตัวเดียวกับหน้าส่งรถ (โปร 7 วันจ่าย 5 + cap รายเดือน)
   const totalDays   = calendarDays(new Date(from), new Date(to))
-  const quote       = calcRentQuote(new Date(from), totalDays, dailyRate, monthlyRate, promoPayDays)
+  // ช่วงเทศกาลปิดโปร (กฎข้อ 1) → จ่ายเต็ม ไม่ฟรีวัน
+  const festivalHit = rentalFestivalHit(festivalPeriods, new Date(from), totalDays)
+  const effectivePayDays = festivalHit ? FESTIVAL_PAY_DAYS : promoPayDays
+  const quote       = calcRentQuote(new Date(from), totalDays, dailyRate, monthlyRate, effectivePayDays)
   // เศษชั่วโมงเกินขอบเขตวันที่คิดราคาไปแล้ว — รวมเข้าราคาที่เสนอลูกค้าเลย
   const excessHours = totalDays > 0 ? calcExcessHours(new Date(from), new Date(to), totalDays) : 0
   const overtimeEstimate = calcOvertimeCharge(excessHours, dailyRate)
@@ -168,6 +173,15 @@ export default function BookingModelForm({ brand, model, dailyRate, monthlyRate,
             </div>
           </div>
         </div>
+
+        {festivalHit && (
+          <div style={{
+            background: '#fff7ed', border: '1px solid #fdba74', borderRadius: '12px',
+            padding: '12px 14px', marginBottom: '12px', color: '#9a3412', fontSize: '13px', fontWeight: 600,
+          }}>
+            🎉 ช่วงเทศกาล <strong>{festivalHit.label}</strong> — คิดราคาเต็ม ไม่รวมโปร (ไม่มีวันฟรี)
+          </div>
+        )}
 
         {/* Note about bike assignment */}
         <div style={{

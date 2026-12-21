@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { bangkokToUTC, utcToBangkokLocal } from '@/lib/time'
 import { calcRentQuote, calendarDays } from '@/lib/pricing'
+import { rentalFestivalHit, FESTIVAL_PAY_DAYS, type FestivalPeriod } from '@/lib/festival'
 import QuarterHourInput from '@/components/staff/QuarterHourInput'
 
 type BookingInfo = {
@@ -20,7 +21,7 @@ type BookingInfo = {
   dailyRate: number
 }
 
-export default function EditBookingForm({ booking, monthlyRate, promoPayDays = 5 }: { booking: BookingInfo; monthlyRate: number; promoPayDays?: number }) {
+export default function EditBookingForm({ booking, monthlyRate, promoPayDays = 5, festivalPeriods = [] }: { booking: BookingInfo; monthlyRate: number; promoPayDays?: number; festivalPeriods?: FestivalPeriod[] }) {
   const router = useRouter()
 
   const [from, setFrom] = useState(utcToBangkokLocal(booking.startDatetime))
@@ -34,7 +35,10 @@ export default function EditBookingForm({ booking, monthlyRate, promoPayDays = 5
 
   const validDates = from && to && new Date(to) > new Date(from)
   const totalDays   = validDates ? calendarDays(new Date(from), new Date(to)) : 0
-  const quote       = validDates ? calcRentQuote(new Date(from), totalDays, booking.dailyRate, monthlyRate, promoPayDays) : null
+  // ช่วงเทศกาลปิดโปร (กฎข้อ 1) → จ่ายเต็ม ไม่ฟรีวัน
+  const festivalHit = validDates ? rentalFestivalHit(festivalPeriods, new Date(from), totalDays) : null
+  const effectivePayDays = festivalHit ? FESTIVAL_PAY_DAYS : promoPayDays
+  const quote       = validDates ? calcRentQuote(new Date(from), totalDays, booking.dailyRate, monthlyRate, effectivePayDays) : null
   const totalAmount = quote?.total ?? 0
 
   const handleSubmit = async () => {
@@ -121,6 +125,15 @@ export default function EditBookingForm({ booking, monthlyRate, promoPayDays = 5
             )}
           </div>
         </div>
+
+        {festivalHit && (
+          <div style={{
+            background: '#fff7ed', border: '1px solid #fdba74', borderRadius: '12px',
+            padding: '12px 14px', marginBottom: '12px', color: '#9a3412', fontSize: '13px', fontWeight: 600,
+          }}>
+            🎉 ช่วงเทศกาล <strong>{festivalHit.label}</strong> — คิดราคาเต็ม ไม่รวมโปร (ไม่มีวันฟรี)
+          </div>
+        )}
 
         <div className="card">
           <div className="card-title">ช่วงเวลาที่ต้องการ</div>

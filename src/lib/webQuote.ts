@@ -1,4 +1,5 @@
 import { calcRentQuote } from '@/lib/pricing'
+import { getBranchFestivalPeriods, rentalFestivalHit, FESTIVAL_PAY_DAYS } from '@/lib/festival'
 
 // คำนวณราคาให้เว็บหน้าร้าน (เช่น zamebikerental.com) — ใช้สูตรเดียวกับหน้าส่งรถ (lib/pricing.ts) เสมอ
 // เว็บไม่คำนวณเอง: ส่งแค่ รุ่น + วัน + โซน มา แล้วได้ตัวเลขกลับไป กันราคาบนเว็บไม่ตรงกับสัญญาจริง
@@ -53,6 +54,7 @@ export type WebQuote = {
   }
   deposit: ReturnType<typeof webDeposit>
   grand_total: number | null // ค่าเช่า + ค่าส่ง (null ถ้าค่าส่งยังไม่รู้)
+  festival: { label: string } | null // ช่วงเทศกาลปิดโปร — ราคาเต็ม ไม่มีวันฟรี (null = ปกติ)
 }
 
 export type QuoteError =
@@ -162,7 +164,11 @@ export async function buildWebQuote(admin: any, input: QuoteInput): Promise<{ qu
   const rates = await getWebModelRates(admin, input.branchId, input.brand, input.model)
   if (!rates) return { error: 'no_price' }
 
-  const rent = calcRentQuote(start, days, rates.daily, rates.monthly, rates.payDays)
+  // ช่วงเทศกาลปิดโปร (กฎข้อ 1: วันเช่าแตะช่วงเทศกาล = จ่ายเต็ม ไม่ฟรีวัน)
+  const festivalHit = rentalFestivalHit(await getBranchFestivalPeriods(admin, input.branchId), start, days)
+  const effectivePayDays = festivalHit ? FESTIVAL_PAY_DAYS : rates.payDays
+
+  const rent = calcRentQuote(start, days, rates.daily, rates.monthly, effectivePayDays)
   const isLong = rent.isLong
   const free = days >= FREE_DELIVERY_MIN_DAYS
 
@@ -186,6 +192,7 @@ export async function buildWebQuote(admin: any, input: QuoteInput): Promise<{ qu
     delivery: { free, send, return: ret, total: deliveryTotal, unknown },
     deposit: webDeposit(days),
     grand_total: deliveryTotal == null ? null : rent.total + deliveryTotal,
+    festival: festivalHit ? { label: festivalHit.label } : null,
   }
   return { quote, startDate: input.startDate as string, endDate: input.endDate as string }
 }
