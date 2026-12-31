@@ -577,9 +577,9 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
   const billingDays    = totalDays
 
   // เพดานเวลาคืนรถสูงสุด (Max Return Time) — คำนวณสดจากคิวจองถัดไปของรถคันนี้ (เผื่อ buffer
-  // 3 ชม. เตรียมรถ/ทำความสะอาด) บังคับใช้ทุกกรณีที่มีคิวถัดไป ไม่ว่าลูกค้าจะมาเลท/ตรง/ก่อนเวลา
+  // 2 ชม. เตรียมรถ/ทำความสะอาด) บังคับใช้ทุกกรณีที่มีคิวถัดไป ไม่ว่าลูกค้าจะมาเลท/ตรง/ก่อนเวลา
   // หรือขอต่อรองเวลาคืนหน้างานแค่ไหนก็ตาม ห้ามให้กำหนดคืนเกินเพดานนี้เด็ดขาด
-  const BOOKING_BUFFER_MS = 3 * 3_600_000
+  const BOOKING_BUFFER_MS = 2 * 3_600_000
   const nextBooking = upcomingBookings && upcomingBookings.length > 0 ? upcomingBookings[0] : null
   const maxReturnMs = nextBooking ? new Date(nextBooking.start_datetime).getTime() - BOOKING_BUFFER_MS : null
 
@@ -1307,7 +1307,7 @@ export default function SendCarForm({ bike, staffId, promotions, prefillBooking,
               <div style={{ fontSize: '12px', marginTop: '4px' }}>
                 คิวจองถัดไปของรถคันนี้ {nextBooking.booking_ref} — คุณ{nextBooking.customer_name} รับรถ{' '}
                 {new Date(nextBooking.start_datetime).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
-                {' '}(เผื่อเตรียมรถ 3 ชม.) — ปรับเวลาคืนตามปกติเกินไม่ได้
+                {' '}(เผื่อเตรียมรถ 2 ชม.) — ปรับเวลาคืนตามปกติเกินไม่ได้
               </div>
               <button
                 type="button"

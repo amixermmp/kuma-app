@@ -256,8 +256,8 @@ export default function ExtendForm({ rental, upcomingBookings, promoPayDays = 5,
     ? Math.floor((newEndMs - now) / 86_400_000)
     : 0
 
-  // คิวจองที่จะโดนชนถ้าต่อถึงกำหนดใหม่ (บวก buffer 3 ชม.)
-  const BUFFER_MS = 3 * 3_600_000
+  // คิวจองที่จะโดนชนถ้าต่อถึงกำหนดใหม่ (บวก buffer 2 ชม.)
+  const BUFFER_MS = 2 * 3_600_000
   const conflictBooking = daysCovered > 0
     ? upcomingBookings.find(b => new Date(b.start_datetime).getTime() < newEndMs + BUFFER_MS)
     : undefined
